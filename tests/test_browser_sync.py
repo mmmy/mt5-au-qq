@@ -44,7 +44,7 @@ def setup(tmp_path):
     repository.initialize()
     tv = TV()
     service = AlertService(tv, AlertTemplateBuilder(ROOT / "payload.json"), name_prefix="TEST::",
-                           webhook_url="http://localhost/webhook", repository=repository)
+                           repository=repository)
     bridge = BrowserBridge(repository.database_file, service)
     app = FastAPI()
     app.include_router(router)

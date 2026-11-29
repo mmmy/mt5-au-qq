@@ -14,7 +14,7 @@
 - SQLite 持久化信号、执行状态和 MT5 订单
 - 每个 MT5 客户端使用独立执行进程，账户内串行执行交易，支持两个客户端接收同一信号
 - 支持通过共用配置限制为模拟账户，使用固定手数和独立 magic number
-- 页面展示 MT5 状态、本机 webhook URL、各客户端独立交易开关和手动测试按钮，交易开关状态会持久化
+- 页面展示 MT5 状态、模板中的 webhook URL、各客户端独立交易开关和手动测试按钮，交易开关状态会持久化
 - 显示 MT5 返回的完整账户模式（Demo、Contest/考核、Real 技术模式）及服务器和脱敏账号
 - 交易统计支持自定义起止日期、近 7 / 30 天快捷选择和客户端筛选，显示累计 / 每日净收益、止盈止损数量及最近平仓成交
 
@@ -106,7 +106,6 @@ Copy-Item .env.example .env
 | `TV_ALERT_NAME_PREFIX` | `MT5_AU::GOLD_PRICE::` | 本项目警报名标识 |
 | `TV_ORIGIN` | `https://cn.tradingview.com` | TradingView Origin/Referer |
 | `TV_REQUEST_TIMEOUT_SECONDS` | `20` | TradingView 请求超时秒数 |
-| `TRADINGVIEW_WEBHOOK_URL` | 根据当前访问地址自动生成 | 写入新警报并展示在页面的 webhook URL；生产环境建议明确配置 |
 | `DATABASE_FILE` | `data/trading.db` | SQLite 数据文件 |
 | `MT5_TERMINAL_PATH` | 自动识别当前终端 | MT5 terminal64.exe 路径 |
 | `MT5_SYMBOL` | `XAUUSD` | MT5 黄金品种名称 |
@@ -267,7 +266,7 @@ TradingView webhook 根据 `prevMarketPosition` 和 `marketPosition` 判断操�
 
 管理页面会显示可复制的 webhook URL 和警报消息 JSON。两者也可以通过 `GET /api/tradingview/setup` 获取；消息来自 `payload.json` 的 `payload.message`，后端会校验必要的 TradingView 占位符。
 
-未配置 `TRADINGVIEW_WEBHOOK_URL` 时，程序会根据浏览器访问页面时使用的协议和 Host 自动生成 URL。例如通过 `https://trade.example.com` 打开页面时，会生成 `https://trade.example.com/api/webhooks/tradingview`。如果通过 `127.0.0.1` 打开，生成的仍会是 `127.0.0.1`。反向代理需要保留原始 `Host`，并正确传递 HTTPS 协议信息。
+手动修改 `payload.json` 的 `payload.web_hook` 来设置 webhook URL。管理页面显示该字段，新建警报也直接使用它。保存后刷新页面即可看到新地址。已创建的警报在 TradingView 保存各自的回调地址。
 
 手动操作接口 `POST /api/mt5/actions/{action}` 可附加 `?client_id=A` 或 `?client_id=B`，不指定时分发到所有已启用客户端。
 

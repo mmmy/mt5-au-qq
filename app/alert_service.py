@@ -22,13 +22,11 @@ class AlertService:
         template_builder: AlertTemplateBuilder,
         *,
         name_prefix: str,
-        webhook_url: str | None,
         repository: TradeRepository | None = None,
     ) -> None:
         self.client = client
         self.template_builder = template_builder
         self.name_prefix = name_prefix
-        self.webhook_url = webhook_url
         self.repository = repository
         self._mutation_lock = asyncio.Lock()
 
@@ -70,7 +68,6 @@ class AlertService:
         raw_prices: str,
         request_id: UUID,
         *,
-        webhook_url: str | None = None,
         side: str = "自动",
         valid_bars: int | None = None,
         valid_hours: Decimal | None = None,
@@ -91,13 +88,9 @@ class AlertService:
                     existing = self._enrich_alert(existing, config)
                 return CreateAlertResponse(created=False, prices=price_strings, alert=existing)
 
-            effective_webhook_url = webhook_url or self.webhook_url
-            if not effective_webhook_url:
-                raise TemplateError("无法确定 TradingView webhook URL")
             template = self.template_builder.build(
                 prices,
                 name=name,
-                webhook_url=effective_webhook_url,
                 side=side,
                 valid_bars=valid_bars,
                 valid_hours=valid_hours,

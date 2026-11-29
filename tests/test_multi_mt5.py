@@ -59,7 +59,7 @@ def config(key, symbol="XAUUSD"):
 
 def settings():
     return Settings(Path("unused-cookie"), Path("unused-payload"), Path("app/static"),
-        "prefix", "https://cn.tradingview.com", 20, Path("unused.db"), None, None,
+        "prefix", "https://cn.tradingview.com", 20, Path("unused.db"), None,
         "XAUUSD", 0.01, 0.1, 100, 20, 20, True, 180, False,
         (config("A"), config("B", "XAUUSDm")))
 

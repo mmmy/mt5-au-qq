@@ -51,7 +51,7 @@ def run():
         repository.initialize()
         tv = FakeTV()
         service = AlertService(tv, AlertTemplateBuilder(ROOT / "payload.json"), name_prefix="SMOKE::",
-                               webhook_url="http://localhost/webhook", repository=repository)
+                               repository=repository)
         asyncio.run(service.create_alert("4700", uuid4()))
         saved = repository.get_alert_configs([7])[7]["chart_snapshot"]
         bridge = BrowserBridge(repository.database_file, service)

@@ -14,7 +14,7 @@ def test_signal_settings_api_persists_and_rejects_invalid_updates(tmp_path: Path
     builder = AlertTemplateBuilder(Path(__file__).resolve().parent.parent / "payload.json")
     app = create_app()
     app.state.alert_service = AlertService(
-        None, builder, name_prefix="test", webhook_url=None, repository=repository,
+        None, builder, name_prefix="test", repository=repository,
     )  # type: ignore[arg-type]
     # No lifespan: these isolated endpoints need no MT5 processes or remote session.
     client = TestClient(app)

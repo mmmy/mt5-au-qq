@@ -230,7 +230,6 @@ class TradingService:
         repository: TradeRepository,
         gateway: Mt5Gateway,
         *,
-        webhook_url: str | None,
         symbol: str,
         volume: float,
         max_volume: float,
@@ -241,7 +240,6 @@ class TradingService:
         strategy_name: str = "AU-BOT",
     ) -> None:
         self.repository = repository
-        self.webhook_url = webhook_url
         self.symbol = symbol
         self.volume = volume
         self.max_volume = max_volume
@@ -288,11 +286,11 @@ class TradingService:
             self.repository.set_runtime_setting(TRADING_ENABLED_SETTING, "1" if enabled else "0")
             self._enabled = enabled
 
-    async def runtime_status(self, *, webhook_url: str | None = None) -> TradingRuntimeStatus:
+    async def runtime_status(self, *, webhook_url: str = "") -> TradingRuntimeStatus:
         mt5_status = await asyncio.to_thread(self.worker.get_status)
         return TradingRuntimeStatus(
             enabled=self.is_enabled(),
-            webhook_url=webhook_url or self.webhook_url or "",
+            webhook_url=webhook_url,
             volume=self.volume,
             emergency_sl_distance=emergency_stop_distance(self.repository),
             demo_only=self.demo_only,

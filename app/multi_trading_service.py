@@ -19,7 +19,7 @@ class MultiTradingService(TradingService):
     def __init__(self, repository, settings: Settings, gateway_factory=ProcessMt5Gateway):
         self.configs = {c.client_id: c for c in settings.clients()}
         first = next(iter(self.configs.values()))
-        super().__init__(repository, None, webhook_url=settings.local_webhook_url,
+        super().__init__(repository, None,
             symbol=settings.mt5_symbol, volume=first.volume, max_volume=first.max_volume,
             emergency_sl_distance=first.emergency_sl_distance, demo_only=first.demo_only,
             signal_max_age_seconds=settings.signal_max_age_seconds,
@@ -71,12 +71,12 @@ class MultiTradingService(TradingService):
                 account_trade_allowed=False, account_trade_expert=False, demo_account=False,
                 symbol=self.configs[key].symbol, symbol_available=False, error=str(exc))
 
-    async def runtime_status(self, *, webhook_url=None):
+    async def runtime_status(self, *, webhook_url: str = ""):
         statuses = await asyncio.gather(*(self._status(key) for key in self.configs))
         clients = [ClientRuntimeStatus(client_id=key, enabled=self.client_enabled[key],
             volume=self.client_volume(key), mt5=status)
             for (key, config), status in zip(self.configs.items(), statuses)]
-        return TradingRuntimeStatus(enabled=self.is_enabled(), webhook_url=webhook_url or self.webhook_url or "",
+        return TradingRuntimeStatus(enabled=self.is_enabled(), webhook_url=webhook_url,
             volume=clients[0].volume, emergency_sl_distance=emergency_stop_distance(self.repository),
             demo_only=self.demo_only, mt5=statuses[0], clients=clients)
 

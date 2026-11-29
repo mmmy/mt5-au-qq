@@ -592,9 +592,9 @@ function accountTradeModeLabel(mode) {
 async function loadTradingViewSetup() {
   try {
     const data = await apiRequest("/api/tradingview/setup");
-    elements.webhookUrl.textContent = data.webhook_url || `${window.location.origin}/api/webhooks/tradingview`;
+    elements.webhookUrl.textContent = data.webhook_url || "未配置";
     elements.webhookMessage.value = data.message;
-    elements.copyWebhookButton.disabled = false;
+    elements.copyWebhookButton.disabled = !data.webhook_url;
     elements.copyWebhookMessageButton.disabled = false;
   } catch (error) {
     elements.webhookMessage.value = "读取 TradingView 配置失败";
@@ -845,7 +845,8 @@ async function loadTradingStatus() {
       ? ready === 0 ? "已启用的客户端尚未就绪。请检查连接、算法交易权限和品种。"
         : `${ready} / ${enabled} 个已启用账户就绪${ready < enabled ? " · 部分账户未就绪，请检查下方状态" : " · 等待交易信号"}`
       : "所有客户端均已停止 · 在下方单独启用所需客户端 · 已有持仓不会自动平仓";
-    elements.webhookUrl.textContent = data.webhook_url || `${window.location.origin}/api/webhooks/tradingview`;
+    elements.webhookUrl.textContent = data.webhook_url || "未配置";
+    elements.copyWebhookButton.disabled = !data.webhook_url;
     document.getElementById("lastUpdated").textContent = `交易状态 ${new Date().toLocaleTimeString("zh-CN", {hour12: false})} · 每 15 秒更新`;
     updateManualActionState();
   } catch (error) {

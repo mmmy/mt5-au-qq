@@ -5,6 +5,7 @@ No real terminal connection or TradingView request is made by these tests.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -82,7 +83,7 @@ def webhook_app(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parent.parent
     config = Mt5ClientConfig("A", Path("C:/Isolated-MT5/terminal64.exe"), "XAUUSD", 0.01, 0.1, 100, 20, 20, True)
     settings = Settings(root / "unused-cookie", root / "payload.json", root / "app/static", "TEST::",
-        "https://cn.tradingview.com", 20, tmp_path / "isolated.db", None, None, "XAUUSD", 0.01, 0.1,
+        "https://cn.tradingview.com", 20, tmp_path / "isolated.db", None, "XAUUSD", 0.01, 0.1,
         100, 20, 20, True, 180, False, (config,))
     with TestClient(main.create_app(settings)) as client:
         assert client.post("/api/trading/clients/A/enable").status_code == 200
@@ -98,6 +99,35 @@ def tv_payload(previous="flat", current="long", **changes):
         "alertMessage": "", "comment": "Isolated webhook test", "qtyType": "fixed", "signalToken": ""}
     data.update(changes)
     return data
+
+
+def test_configured_webhook_token_restricts_public_http_and_authenticates_signals() -> None:
+    app = main.create_app(replace(
+        Settings.from_env(), tradingview_webhook_token="test-shared-token",
+        management_allowed_ips=frozenset({"203.0.113.11"}),
+    ))
+    received = []
+
+    def ingest(data):
+        received.append(data)
+        return {"accepted": True, "duplicate": False, "signal_id": "test", "action": "open_long", "status": "blocked"}
+
+    app.state.trading_service = SimpleNamespace(ingest_webhook=ingest)
+    public = TestClient(app, client=("203.0.113.10", 50000))
+    manager = TestClient(app, client=("203.0.113.11", 50000))
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    path = "/api/webhooks/tradingview"
+
+    assert public.get("/api/health", headers={"Host": "localhost", "X-Forwarded-For": "203.0.113.11"}).status_code == 404
+    assert manager.get("/").status_code == 200
+    assert manager.get("/api/health").status_code == 200
+    assert local.get("/api/health").status_code == 200
+    assert public.get(path).status_code == 404
+    assert public.post(path, json=tv_payload()).status_code == 401
+    assert public.post(path, json=tv_payload(signalToken="错误")).status_code == 401
+    assert received == []
+    assert public.post(path, json=tv_payload(signalToken="test-shared-token")).status_code == 202
+    assert len(received) == 1
 
 
 def post_and_wait(client, payload, action, status="success"):

@@ -87,7 +87,6 @@ def test_disabled_webhook_is_saved_once_and_never_queued(tmp_path: Path) -> None
     service = TradingService(
         repository,
         FakeGateway(),  # type: ignore[arg-type]
-        webhook_url="http://127.0.0.1:8000/api/webhooks/tradingview",
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -162,7 +161,6 @@ def test_webhook_rejects_expired_signal(tmp_path: Path) -> None:
     service = TradingService(
         repository,
         FakeGateway(),  # type: ignore[arg-type]
-        webhook_url="http://127.0.0.1:8000/api/webhooks/tradingview",
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -182,7 +180,6 @@ def test_webhook_accepts_tradingview_iso_timestamp(tmp_path: Path) -> None:
     service = TradingService(
         repository,
         FakeGateway(),  # type: ignore[arg-type]
-        webhook_url="http://127.0.0.1:8000/api/webhooks/tradingview",
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -206,7 +203,6 @@ def test_webhook_rejects_invalid_timestamp(timestamp: str, tmp_path: Path) -> No
     service = TradingService(
         repository,
         FakeGateway(),  # type: ignore[arg-type]
-        webhook_url="http://127.0.0.1:8000/api/webhooks/tradingview",
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -226,7 +222,6 @@ def test_trading_switch_persists_across_restarts(tmp_path: Path) -> None:
     first = TradingService(
         repository,
         ReadyGateway(),  # type: ignore[arg-type]
-        webhook_url=None,
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -247,7 +242,6 @@ def test_trading_switch_persists_across_restarts(tmp_path: Path) -> None:
     restored = TradingService(
         repository,
         ReadyGateway(),  # type: ignore[arg-type]
-        webhook_url=None,
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,
@@ -267,7 +261,6 @@ def test_trading_switch_persists_across_restarts(tmp_path: Path) -> None:
     disabled = TradingService(
         repository,
         ReadyGateway(),  # type: ignore[arg-type]
-        webhook_url=None,
         symbol="XAUUSD",
         volume=0.01,
         max_volume=0.1,

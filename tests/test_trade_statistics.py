@@ -61,7 +61,7 @@ def make_settings() -> Settings:
                                0.01, 0.1, 123, 20, 20, True)
 
     return Settings(Path("cookie"), Path("payload"), Path("app/static"), "prefix",
-        "https://example.test", 20, Path("statistics.db"), None, None, "XAUUSD", 0.01, 0.1,
+        "https://example.test", 20, Path("statistics.db"), None, "XAUUSD", 0.01, 0.1,
         123, 20, 20, True, 180, False, (client("A"), client("B")))
 
 

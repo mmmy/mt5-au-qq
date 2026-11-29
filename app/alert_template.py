@@ -127,15 +127,15 @@ def decimal_to_string(value: Decimal) -> str:
 
 
 class AlertTemplateBuilder:
-    def __init__(self, payload_file: Path) -> None:
+    def __init__(self, payload_file: Path, *, webhook_token: str = "") -> None:
         self.payload_file = payload_file
+        self.webhook_token = webhook_token
 
     def build(
         self,
         prices: list[Decimal],
         *,
         name: str,
-        webhook_url: str | None = None,
         side: str = "自动",
         valid_bars: int | None = None,
         valid_hours: Decimal | None = None,
@@ -180,8 +180,8 @@ class AlertTemplateBuilder:
             inputs[price_key] = decimal_to_json_number(prices[index]) if enabled else 0
 
         payload["name"] = name
-        if webhook_url:
-            payload["web_hook"] = webhook_url
+        if self.webhook_token:
+            payload["message"] = json.dumps(self._webhook_message(payload), ensure_ascii=False)
         if email is not None:
             payload["email"] = email
         inputs["in_0"] = settings.side
@@ -248,11 +248,22 @@ class AlertTemplateBuilder:
             **{field: inputs[key] for field, key in SIGNAL_DISTANCE_INPUTS.items()},
         })
 
+    def webhook_url(self) -> str:
+        try:
+            payload = self._load_template().get("payload")
+        except TemplateError:
+            return ""
+        url = payload.get("web_hook") if isinstance(payload, dict) else None
+        return url if isinstance(url, str) else ""
+
     def webhook_message(self) -> str:
         template = self._load_template()
         payload = template.get("payload")
         if not isinstance(payload, dict):
             raise TemplateError("payload.json 缺少 payload 对象")
+        return json.dumps(self._webhook_message(payload), ensure_ascii=False, indent=2)
+
+    def _webhook_message(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw_message = payload.get("message")
         if not isinstance(raw_message, str) or not raw_message.strip():
             raise TemplateError("payload.json 缺少 TradingView 警报消息")
@@ -265,7 +276,9 @@ class AlertTemplateBuilder:
         invalid = [key for key, placeholder in REQUIRED_WEBHOOK_PLACEHOLDERS.items() if message.get(key) != placeholder]
         if invalid:
             raise TemplateError("TradingView 警报消息缺少必要占位符：" + ", ".join(invalid))
-        return json.dumps(message, ensure_ascii=False, indent=2)
+        if self.webhook_token:
+            message["signalToken"] = self.webhook_token
+        return message
 
     def _load_template(self) -> dict[str, Any]:
         try:
