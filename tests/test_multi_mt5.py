@@ -67,7 +67,7 @@ def settings():
 def webhook():
     return TradingViewWebhook(name="AU-BOT", side="buy", marketPosition="long",
         prevMarketPosition="flat", symbol="XAUUSD", timestamp=str(time.time()),
-        id="long", signalToken="secret")
+        id="long")
 
 
 def wait_completed(repo, signal_id):

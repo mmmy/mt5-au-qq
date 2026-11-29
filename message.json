@@ -1,0 +1,17 @@
+{
+  "name": "AU-BOT",
+  "side": "{{strategy.order.action}}",
+  "exchange": "{{exchange}}",
+  "period": "{{interval}}",
+  "marketPosition": "{{strategy.market_position}}",
+  "prevMarketPosition": "{{strategy.prev_market_position}}",
+  "symbol": "{{ticker}}",
+  "price": "{{close}}",
+  "timestamp": "{{timenow}}",
+  "size": "{{strategy.order.contracts}}",
+  "positionSize": "{{strategy.position_size}}",
+  "id": "{{strategy.order.id}}",
+  "alertMessage": "{{strategy.order.alert_message}}",
+  "comment": "{{strategy.order.comment}}",
+  "qtyType": "fixed"
+}

@@ -255,7 +255,6 @@ class MultiTradingService(TradingService):
         action = derive_trade_action(payload.prev_market_position, payload.market_position)
         signal_id = webhook_signal_id(payload)
         body = payload.model_dump(by_alias=True, mode="json")
-        body.pop("signalToken", None)
         inserted, enabled = self._fanout(signal_id, "tradingview", action, body)
         existing = self.repository.get_signal(signal_id)
         return WebhookResponse(accepted=enabled if inserted else existing["status"] not in {"failed", "expired", "blocked"},

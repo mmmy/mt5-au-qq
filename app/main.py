@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
-from secrets import compare_digest
 
 from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -79,8 +78,6 @@ def cache_control_for_path(path: str) -> str | None:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or Settings.from_env()
-    if app_settings.management_allowed_ips and not app_settings.tradingview_webhook_token:
-        raise ValueError("MANAGEMENT_ALLOWED_IPS requires TRADINGVIEW_WEBHOOK_TOKEN")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -91,9 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             origin=app_settings.tradingview_origin,
             timeout_seconds=app_settings.request_timeout_seconds,
         )
-        template_builder = AlertTemplateBuilder(
-            app_settings.payload_file, webhook_token=app_settings.tradingview_webhook_token,
-        )
+        template_builder = AlertTemplateBuilder(app_settings.payload_file)
         app.state.alert_template_builder = template_builder
         app.state.alert_service = AlertService(
             client,
@@ -115,7 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="MT5 AU QQ", version="0.1.0", lifespan=lifespan)
     app.state.settings = app_settings
     app.include_router(browser_sync_router)
-    if app_settings.tradingview_webhook_token:
+    if app_settings.management_allowed_ips:
         app.add_middleware(PublicAccess, management_ips=app_settings.management_allowed_ips)
 
     @app.middleware("http")
@@ -187,9 +182,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_code=status.HTTP_202_ACCEPTED,
     )
     async def tradingview_webhook(data: TradingViewWebhook, request: Request) -> WebhookResponse:
-        token = app_settings.tradingview_webhook_token
-        if token and not compare_digest(data.signal_token.encode(), token.encode()):
-            raise HTTPException(status_code=401, detail="TradingView webhook 认证失败")
         return request.app.state.trading_service.ingest_webhook(data)
 
     @app.get("/api/tradingview/setup", response_model=TradingViewSetupResponse)

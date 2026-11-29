@@ -96,15 +96,14 @@ def tv_payload(previous="flat", current="long", **changes):
         "exchange": "FX", "period": "2", "marketPosition": current, "prevMarketPosition": previous,
         "symbol": "XAUUSD", "price": "4612.3400", "timestamp": datetime.now(timezone.utc).isoformat(),
         "size": "1", "positionSize": "0" if current == "flat" else "1", "id": "isolated-" + uuid4().hex,
-        "alertMessage": "", "comment": "Isolated webhook test", "qtyType": "fixed", "signalToken": ""}
+        "alertMessage": "", "comment": "Isolated webhook test", "qtyType": "fixed"}
     data.update(changes)
     return data
 
 
-def test_configured_webhook_token_restricts_public_http_and_authenticates_signals() -> None:
+def test_management_allowlist_allows_webhook_without_token() -> None:
     app = main.create_app(replace(
-        Settings.from_env(), tradingview_webhook_token="test-shared-token",
-        management_allowed_ips=frozenset({"203.0.113.11"}),
+        Settings.from_env(), management_allowed_ips=frozenset({"203.0.113.11"}),
     ))
     received = []
 
@@ -123,11 +122,11 @@ def test_configured_webhook_token_restricts_public_http_and_authenticates_signal
     assert manager.get("/api/health").status_code == 200
     assert local.get("/api/health").status_code == 200
     assert public.get(path).status_code == 404
-    assert public.post(path, json=tv_payload()).status_code == 401
-    assert public.post(path, json=tv_payload(signalToken="错误")).status_code == 401
     assert received == []
-    assert public.post(path, json=tv_payload(signalToken="test-shared-token")).status_code == 202
-    assert len(received) == 1
+    assert public.post(path, json=tv_payload()).status_code == 202
+    assert public.post(path, json=tv_payload(signalToken={"legacy": True})).status_code == 202
+    assert len(received) == 2
+    assert all("signalToken" not in item.model_dump(by_alias=True) for item in received)
 
 
 def post_and_wait(client, payload, action, status="success"):

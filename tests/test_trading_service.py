@@ -55,7 +55,6 @@ def make_webhook(**overrides: str) -> TradingViewWebhook:
         "alertMessage": "test",
         "comment": "test",
         "qtyType": "fixed",
-        "signalToken": "not-stored",
     }
     data.update(overrides)
     return TradingViewWebhook.model_validate(data)
@@ -106,7 +105,6 @@ def test_disabled_webhook_is_saved_once_and_never_queued(tmp_path: Path) -> None
     assert second.duplicate is True
     assert row is not None
     assert row["action"] == TradeAction.OPEN_LONG.value
-    assert "not-stored" not in row["payload_json"]
     assert len(repository.list_signals()) == 1
     assert repository.list_signals()[0].trigger_price == "4600"
 

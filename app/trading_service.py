@@ -335,7 +335,6 @@ class TradingService:
         action = derive_trade_action(payload.prev_market_position, payload.market_position)
         signal_id = webhook_signal_id(payload)
         body = payload.model_dump(by_alias=True, mode="json")
-        body.pop("signalToken", None)
         enabled = self.is_enabled()
         status = "queued" if enabled else "blocked"
         error = None if enabled else "交易执行未启用"

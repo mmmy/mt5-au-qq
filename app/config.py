@@ -71,7 +71,6 @@ class Settings:
     signal_max_age_seconds: int
     trading_enabled_at_start: bool
     mt5_clients: tuple[Mt5ClientConfig, ...] = ()
-    tradingview_webhook_token: str = ""
     management_allowed_ips: frozenset[str] = frozenset()
 
     def clients(self) -> tuple[Mt5ClientConfig, ...]:
@@ -107,7 +106,6 @@ class Settings:
             mt5_demo_only=_env_bool("MT5_DEMO_ONLY", False),
             signal_max_age_seconds=int(os.getenv("SIGNAL_MAX_AGE_SECONDS", "180")),
             trading_enabled_at_start=_env_bool("TRADING_ENABLED_AT_START", False),
-            tradingview_webhook_token=os.getenv("TRADINGVIEW_WEBHOOK_TOKEN", "").strip(),
             management_allowed_ips=frozenset(
                 str(ip_address(address.strip()))
                 for address in os.getenv("MANAGEMENT_ALLOWED_IPS", "").split(",")

@@ -101,7 +101,6 @@ class TradingViewWebhook(BaseModel):
     alert_message: str = Field(default="", alias="alertMessage")
     comment: str = ""
     qty_type: str = Field(default="", alias="qtyType")
-    signal_token: str = Field(default="", alias="signalToken")
 
 
 class WebhookResponse(BaseModel):

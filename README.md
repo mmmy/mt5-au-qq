@@ -106,6 +106,7 @@ Copy-Item .env.example .env
 | `TV_ALERT_NAME_PREFIX` | `MT5_AU::GOLD_PRICE::` | 本项目警报名标识 |
 | `TV_ORIGIN` | `https://cn.tradingview.com` | TradingView Origin/Referer |
 | `TV_REQUEST_TIMEOUT_SECONDS` | `20` | TradingView 请求超时秒数 |
+| `MANAGEMENT_ALLOWED_IPS` | 空 | 配置后，管理页面和 API 仅允许本机及列出的源 IP 访问。多个地址用逗号分隔 |
 | `DATABASE_FILE` | `data/trading.db` | SQLite 数据文件 |
 | `MT5_TERMINAL_PATH` | 自动识别当前终端 | MT5 terminal64.exe 路径 |
 | `MT5_SYMBOL` | `XAUUSD` | MT5 黄金品种名称 |
@@ -209,8 +210,7 @@ Cookie 相当于登录凭证，不要发送给他人。`.tv-cookie` 已加入 `.
   "id": "{{strategy.order.id}}",
   "alertMessage": "{{strategy.order.alert_message}}",
   "comment": "{{strategy.order.comment}}",
-  "qtyType": "fixed",
-  "signalToken": ""
+  "qtyType": "fixed"
 }
 ```
 
@@ -262,7 +262,7 @@ GET    /api/trade-orders
 
 `GET /api/alerts/signal-settings` 读取配置，`PUT /api/alerts/signal-settings` 保存完整配置。配置包含 `fractal`、`pinbar`、`pinbar_more`、`insidebar`、`engulfing`，每项均包含布尔值 `minute_5` 和 `minute_2`，以及上述三项价格距离。旧客户端省略价格距离时保留已有设置。`POST /api/alerts` 可提交可选的 `signal_settings` 快照；省略时使用已保存配置，尚未保存时使用模板配置。
 
-TradingView webhook 根据 `prevMarketPosition` 和 `marketPosition` 判断操作。相同 webhook 会通过信号哈希去重，不会重复下单。当前本机开发阶段按需求暂不校验 `signalToken`，部署到公网前必须增加鉴权。
+TradingView webhook 根据 `prevMarketPosition` 和 `marketPosition` 判断操作。相同 webhook 会通过信号哈希去重。公网部署通过服务器防火墙限制 webhook 的来源 IP。
 
 管理页面会显示可复制的 webhook URL 和警报消息 JSON。两者也可以通过 `GET /api/tradingview/setup` 获取；消息来自 `payload.json` 的 `payload.message`，后端会校验必要的 TradingView 占位符。
 
