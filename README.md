@@ -293,6 +293,20 @@ TradingView webhook 根据 `prevMarketPosition` 和 `marketPosition` 判断操�
 
 程序只查询和操作 `MT5_MAGIC` 匹配的仓位，不会主动平掉手工仓位或其他 EA 的仓位。停止某个客户端不会自动平掉该客户端已经存在的仓位，也不影响其他客户端。
 
+## 同步 FOREX.com 黄金历史行情
+
+在 Windows 桌面版 MT5 登录 [FOREX.com MT5 模拟账户](https://www.forex.com/en/demo-mt5-account/) 或已有 FOREX.com 账户，再从同一台 Windows 机器运行。先下载最近 7 天的原生 2 分钟 K 线，再按需补足历史。
+
+```powershell
+python scripts/sync_forexcom_xauusd.py --history-days 7
+python scripts/sync_forexcom_xauusd.py --history-days 365
+python scripts/sync_forexcom_xauusd.py --watch
+```
+
+脚本保留已收盘 K 线，在 `data/forexcom_history.db` 中按 MT5 服务器、品种、周期和原始开盘时间更新。CSV 的 `time_mt5` 保留券商时间，`time_utc` 按纽约夏令时规则转换为 UTC。默认输出 CSV 的路径和实际取到的起止时间会显示在终端。重复运行会续拉并刷新末尾两天。`--watch` 每小时执行一次，关闭窗口或按 `Ctrl+C` 即停止。
+
+多终端环境可用 `--terminal` 指定 FOREX.com 的 `terminal64.exe`。用 `--symbol` 指定终端里的实际品种名，用 `--minutes` 切换周期。历史覆盖取决于券商及 MT5 的 [图表最大 K 线数](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py)。
+
 ## 测试
 
 测试不会请求 TradingView，也不会创建或删除真实警报：
