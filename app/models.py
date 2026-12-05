@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
 
 
 class SignalTimeframes(BaseModel):
@@ -77,6 +77,40 @@ class CreateAlertResponse(BaseModel):
 class DeleteAlertResponse(BaseModel):
     deleted: bool
     alert_id: int
+
+
+StrategyCategory = Literal[
+    "回调 · 5 分钟与 2 分钟共振",
+    "回调 · 30 分钟收盘形态确认与 2 分钟穿价后的分型",
+    "突破",
+]
+
+
+class StrategyIssueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    category: StrategyCategory
+    price: str = Field(min_length=1, max_length=1000, strict=True)
+    occurred_at: AwareDatetime
+    description: str = Field(min_length=1, max_length=2000)
+    alert_id: int | None = Field(default=None, gt=0, le=9_223_372_036_854_775_807, strict=True)
+    request_id: UUID = Field(default_factory=uuid4)
+
+
+class StrategyIssueItem(BaseModel):
+    id: int
+    category: StrategyCategory
+    price: str
+    occurred_at: AwareDatetime
+    description: str
+    alert_id: int | None
+    created_at: AwareDatetime
+
+
+class StrategyIssueAlertOption(BaseModel):
+    alert_id: int
+    create_time: str
+    prices: list[str]
 
 
 class HealthResponse(BaseModel):
