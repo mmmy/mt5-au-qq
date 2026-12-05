@@ -377,11 +377,11 @@
                     <option>突破</option>
                   </select>
                 </label>
-                <label>关联警报（可选）
-                  <select id="strategyIssueAlert"><option value="">全部警报的价位</option></select>
+                <label>关联警报
+                  <select id="strategyIssueAlert" required><option value="">请选择关联警报</option></select>
                 </label>
                 <label>水平价
-                  <select id="strategyIssuePrice" required disabled><option value="">请选择水平价</option></select>
+                  <select id="strategyIssuePrice" required disabled><option value="">请先选择关联警报</option></select>
                 </label>
                 <label>问题发生时间 <input id="strategyIssueOccurredAt" type="datetime-local" step="60" required></label>
                 <label class="strategy-issue-description">问题说明

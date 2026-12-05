@@ -54,22 +54,26 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(tmp_path: Path) ->
     ))
     assert second.status_code == 201 and second.json()["category"] == fractal
 
-    other = dict(body, request_id=str(uuid4()), category="突破", alert_id=None, price="4650",
-                 occurred_at="2026-08-24T00:00:00+08:00")
-    independent = client.post("/api/strategy-issues", json=other)
-    assert independent.status_code == 201 and independent.json()["alert_id"] is None
+    breakout = client.post("/api/strategy-issues", json=dict(
+        body, request_id=str(uuid4()), category="突破", alert_id=12, price="4650",
+        occurred_at="2026-08-24T00:00:00+08:00",
+    ))
+    assert breakout.status_code == 201 and breakout.json()["alert_id"] == 12
 
     invalid_data = dict(body, request_id=str(uuid4()))
     assert client.post("/api/strategy-issues", json=dict(invalid_data, price="4666")).status_code == 400
     assert client.post("/api/strategy-issues", json=dict(invalid_data, alert_id=12)).status_code == 400
-    for change in ({"category": "回调"}, {"category": "其他"}, {"price": 4600}, {"description": "  "},
+    for field in ("alert_id", "price", "occurred_at"):
+        missing_field = {key: value for key, value in invalid_data.items() if key != field}
+        assert client.post("/api/strategy-issues", json=missing_field).status_code == 422
+    for change in ({"category": "回调"}, {"category": "其他"}, {"alert_id": None}, {"price": 4600}, {"description": "  "},
                    {"occurred_at": "2026-08-23T23:58"}):
         assert client.post("/api/strategy-issues", json={**invalid_data, **change}).status_code == 422
 
     restarted = TradeRepository(database)
     restarted.initialize()
     app.state.trading_service = SimpleNamespace(repository=restarted)
-    assert client.get("/api/strategy-issues").json() == [independent.json(), second.json(), saved]
+    assert client.get("/api/strategy-issues").json() == [breakout.json(), second.json(), saved]
     params = {
         "category": resonance, "price": "4620.125", "occurred_at": "2026-08-23T15:58:00Z",
     }

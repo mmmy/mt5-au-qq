@@ -590,7 +590,7 @@ class TradeRepository:
                 SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :created_at
                 WHERE EXISTS (
                     SELECT 1 FROM tv_alert_configs AS config, json_each(config.prices_json) AS price_option
-                    WHERE (:alert_id IS NULL OR config.alert_id = :alert_id) AND price_option.value = :price
+                    WHERE config.alert_id = :alert_id AND price_option.value = :price
                 )
                 ON CONFLICT(request_id) DO NOTHING
                 """,

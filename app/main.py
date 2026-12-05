@@ -197,7 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create_strategy_issue(data: StrategyIssueRequest, request: Request) -> StrategyIssueItem:
         issue = request.app.state.trading_service.repository.create_strategy_issue(data)
         if issue is None:
-            raise HTTPException(status_code=400, detail="请选择已有警报保存的水平价。")
+            raise HTTPException(status_code=400, detail="请选择关联警报中保存的水平价。")
         return issue
 
     @app.get("/api/health", response_model=HealthResponse)

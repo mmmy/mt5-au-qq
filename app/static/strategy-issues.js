@@ -24,7 +24,6 @@
   const optionsStatus = document.getElementById("strategyIssueOptionsStatus");
   const retryOptions = document.getElementById("retryStrategyIssueOptions");
   let alertOptions = [];
-  let allPrices = [];
   let optionsRequest = 0;
   let queryRequest = 0;
   let saving = false;
@@ -45,8 +44,9 @@
 
   function updatePriceChoices() {
     const alert = alertOptions.find(option => String(option.alert_id) === alertSelect.value);
-    const prices = alert?.prices ?? allPrices;
-    replaceOptions(price, prices.map(value => new Option(value, value)), "请选择水平价");
+    const prices = alert?.prices ?? [];
+    const placeholder = alert ? "请选择水平价" : "请先选择关联警报";
+    replaceOptions(price, prices.map(value => new Option(value, value)), placeholder);
     price.disabled = !prices.length;
     saveButton.disabled = !prices.length;
   }
@@ -59,11 +59,11 @@
       const options = await apiRequest("/api/strategy-issues/alert-options");
       if (request !== optionsRequest || !dialog.open) return;
       alertOptions = options;
-      allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
+      const allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
       const choices = options.map(alert => new Option(
         `#${alert.alert_id} · ${formatDate(alert.create_time)}`, String(alert.alert_id),
       ));
-      replaceOptions(alertSelect, choices, "全部警报的价位");
+      replaceOptions(alertSelect, choices, "请选择关联警报");
       replaceOptions(filterPrice, allPrices.map(value => new Option(value, value)), "全部水平价");
       const selectedAlert = choices.find(option => option.value === String(alertId));
       if (selectedAlert) alertSelect.value = selectedAlert.value;
@@ -135,10 +135,9 @@
     queryStatus.textContent = "";
     saveError.hidden = true;
     alertOptions = [];
-    allPrices = [];
     alertSelect.disabled = true;
     filterPrice.disabled = true;
-    replaceOptions(alertSelect, [], "全部警报的价位");
+    replaceOptions(alertSelect, [], "请选择关联警报");
     replaceOptions(filterPrice, [], "全部水平价");
     updatePriceChoices();
     retryOptions.onclick = () => loadOptions(alertId);
@@ -156,7 +155,7 @@
 
   async function saveIssue(event) {
     event.preventDefault();
-    if (saving || !form.reportValidity()) return;
+    if (saving || price.disabled || !form.reportValidity()) return;
     const time = selectedOccurrence(occurredAt.value);
     const note = description.value.trim();
     if (!note || !time) {
@@ -167,7 +166,7 @@
     }
     const payload = {
       category: category.value, price: price.value, occurred_at: time, description: note,
-      alert_id: alertSelect.value ? Number(alertSelect.value) : null,
+      alert_id: Number(alertSelect.value),
     };
     const key = JSON.stringify(payload);
     if (pendingSave?.key !== key) pendingSave = { key, requestId: createRequestId() };
