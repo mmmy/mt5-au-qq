@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import math
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.errors import Mt5NotReadyError, TradingDisabledError, ValidationError
 from app.models import (ClientRuntimeStatus, ClientVolumeRequest, ClientVolumeResponse, ManualActionResponse, Mt5Status, TradeAction,
                         TradingRuntimeStatus, TradingToggleResponse, WebhookResponse)
 from app.mt5_process import ProcessMt5Gateway
-from app.trade_repository import TRADING_TIMEZONE
+from app.trade_repository import TRADING_TIMEZONE, statistics_date_bounds
 from app.trading_service import (MANUAL_ACTIONS, TRADING_ENABLED_SETTING, Mt5Worker,
                                  TradingService, derive_trade_action, emergency_stop_distance, webhook_signal_id)
 
@@ -80,11 +81,12 @@ class MultiTradingService(TradingService):
             volume=clients[0].volume, emergency_sl_distance=emergency_stop_distance(self.repository),
             demo_only=self.demo_only, mt5=statuses[0], clients=clients)
 
-    async def trade_statistics(self, start_date: str, end_date: str, account: str | None = None):
+    async def trade_statistics(
+        self, start_date: str, end_date: str, account: str | None = None, *, time_zone: ZoneInfo = TRADING_TIMEZONE
+    ):
         """Combine local signal classification with realized MT5 deal history."""
-        statistics = self.repository.trade_statistics(start_date, end_date, account)
-        start = datetime.combine(date.fromisoformat(start_date), time.min, tzinfo=TRADING_TIMEZONE)
-        end = datetime.combine(date.fromisoformat(end_date) + timedelta(days=1), time.min, tzinfo=TRADING_TIMEZONE)
+        statistics = self.repository.trade_statistics(start_date, end_date, account, time_zone=time_zone)
+        start, end = statistics_date_bounds(date.fromisoformat(start_date), date.fromisoformat(end_date), time_zone)
         targets = [key for key in self.workers if account is None or key == account]
         histories = await asyncio.gather(
             *(asyncio.to_thread(self.workers[key].get_history, start, end) for key in targets),
@@ -151,13 +153,7 @@ class MultiTradingService(TradingService):
                     continue
                 profit = float(deal.get("profit", 0) or 0)
                 by_currency[currency] = by_currency.get(currency, 0.0) + profit
-                try:
-                    timestamp = datetime.fromisoformat(str(deal.get("time")))
-                    if timestamp.tzinfo is None:
-                        timestamp = timestamp.replace(tzinfo=TRADING_TIMEZONE)
-                    day = timestamp.astimezone(TRADING_TIMEZONE).date().isoformat()
-                except (TypeError, ValueError):
-                    continue
+                day = datetime.fromisoformat(deal["time"]).astimezone(time_zone).date().isoformat()
                 if day in daily_profit:
                     daily_profit[day][currency] = daily_profit[day].get(currency, 0.0) + profit
             statistics["profit_by_currency"] = [

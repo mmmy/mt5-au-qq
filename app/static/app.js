@@ -65,10 +65,17 @@ let monitoring = false;
 let tradingClients = [];
 let alertFormSettings = { side: "自动", validHours: 24, email: true };
 
+const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const localDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: browserTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+});
+const localDateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: browserTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
 function isoDate(date) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(date).map((part) => [part.type, part.value]));
+  const parts = Object.fromEntries(localDateFormatter.formatToParts(date).map((part) => [part.type, part.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
@@ -77,14 +84,10 @@ function shiftISODate(value, days) {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-function formatShanghaiDateTime(value) {
+function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(date);
+  return Number.isNaN(date.getTime()) ? value : localDateTimeFormatter.format(date);
 }
 
 const statisticsDateStorageKey = "mt5-au-qq.statistics-dates.v1";
@@ -114,7 +117,7 @@ function renderTradeStatistics(data) {
     button.setAttribute("aria-pressed", String(data.end_date === today && data.start_date === shiftISODate(today, 1-Number(button.dataset.days))));
   });
   const scope = data.account ? `客户端 ${data.account}` : "全部客户端";
-  elements.statisticsScope.textContent = `已应用：${data.start_date} — ${data.end_date} · ${scope} · 上海 UTC+8`;
+  elements.statisticsScope.textContent = `已应用：${data.start_date} — ${data.end_date} · ${scope} · ${browserTimeZone}`;
   elements.statisticsNet.textContent = data.profit_available ? `${data.net_profit >= 0 ? "+" : ""}${Number(data.net_profit).toFixed(2)} ${data.profit_currency}` : "—";
   elements.statisticsNet.className = data.profit_available ? (data.net_profit < 0 ? "bad" : "good") : "";
   if (!data.history_available) {
@@ -147,7 +150,7 @@ function renderTradeStatistics(data) {
     : "读取 MT5 成交历史失败；请检查终端连接后重试。";
   for (const item of deals) {
     const row = document.createElement("tr");
-    appendCell(row, formatShanghaiDateTime(item.time));
+    appendCell(row, formatDate(item.time));
     appendCell(row, `客户端 ${item.client_id}`);
     appendCell(row, item.symbol || "—");
     appendCell(row, item.side || "—");
@@ -175,11 +178,12 @@ async function loadTradeStatistics({ useApplied = false, accountOnly = false } =
   }
   const selected = elements.statisticsAccount.value;
   const accountValue = useApplied && appliedStatistics ? appliedStatistics.account : selected;
-  const account = accountValue ? `&account=${encodeURIComponent(accountValue)}` : "";
+  const params = new URLSearchParams({ start_date: start, end_date: end, time_zone: browserTimeZone });
+  if (accountValue) params.set("account", accountValue);
   elements.statisticsApply.disabled = true;
   elements.statisticsApply.textContent = "读取中……";
   try {
-    const data = await apiRequest(`/api/trade-statistics?start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}${account}`);
+    const data = await apiRequest(`/api/trade-statistics?${params}`);
     if (request === statisticsRequest) renderTradeStatistics(data);
   } catch (error) {
     if (request === statisticsRequest) { elements.statisticsError.textContent = error.message; elements.statisticsError.hidden = false; }
@@ -462,25 +466,6 @@ function openWebhookMessageDialog() {
 
 function closeWebhookMessageDialog() {
   elements.webhookMessageDialog.close();
-}
-
-function formatDate(value) {
-  if (!value) {
-    return "—";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
 }
 
 function formatHours(value) {
@@ -858,7 +843,8 @@ async function loadTradingStatus() {
       : "所有客户端均已停止 · 在下方单独启用所需客户端 · 已有持仓不会自动平仓";
     elements.webhookUrl.textContent = data.webhook_url || "未配置";
     elements.copyWebhookButton.disabled = !data.webhook_url;
-    document.getElementById("lastUpdated").textContent = `交易状态 ${new Date().toLocaleTimeString("zh-CN", {hour12: false})} · 每 15 秒更新`;
+    const updatedTime = new Date().toLocaleTimeString("zh-CN", { timeZone: browserTimeZone, hour12: false });
+    document.getElementById("lastUpdated").textContent = `交易状态 ${updatedTime} · ${browserTimeZone} · 每 15 秒更新`;
     updateManualActionState();
   } catch (error) {
     tradingClients = [];

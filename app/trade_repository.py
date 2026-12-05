@@ -18,6 +18,12 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def statistics_date_bounds(first_day: date, last_day: date, time_zone: ZoneInfo) -> tuple[datetime, datetime]:
+    start = datetime.combine(first_day, time.min, tzinfo=time_zone)
+    end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=time_zone)
+    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+
+
 class TradeRepository:
     def __init__(self, database_file: Path) -> None:
         self.database_file = database_file
@@ -322,12 +328,13 @@ class TradeRepository:
             ).fetchall()
         return [OrderItem(**self._row_to_dict(row)) for row in rows]
 
-    def trade_statistics(self, start_date: str, end_date: str, account: str | None = None) -> dict[str, Any]:
+    def trade_statistics(
+        self, start_date: str, end_date: str, account: str | None = None, *, time_zone: ZoneInfo = TRADING_TIMEZONE
+    ) -> dict[str, Any]:
         """Return successful close-signal statistics for inclusive local dates."""
         first_day = date.fromisoformat(start_date)
         last_day = date.fromisoformat(end_date)
-        start = datetime.combine(first_day, time.min, tzinfo=TRADING_TIMEZONE).astimezone(timezone.utc)
-        end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=TRADING_TIMEZONE).astimezone(timezone.utc)
+        start, end = statistics_date_bounds(first_day, last_day, time_zone)
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -363,7 +370,7 @@ class TradeRepository:
                     timestamp = datetime.fromisoformat(row["executed_at"] or row["received_at"])
                     if timestamp.tzinfo is None:
                         timestamp = timestamp.replace(tzinfo=timezone.utc)
-                    day = timestamp.astimezone(TRADING_TIMEZONE).date().isoformat()
+                    day = timestamp.astimezone(time_zone).date().isoformat()
                 except (TypeError, ValueError):
                     continue
                 clients = sorted(set((row["successful_clients"] or "").split(",")) - {""})

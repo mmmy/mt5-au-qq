@@ -156,8 +156,8 @@ def test_trade_statistics_api_validates_dates_accounts_and_uses_shanghai_default
         def __init__(self, repository: TradeRepository) -> None:
             self.repository = repository
 
-        async def trade_statistics(self, start_date: str, end_date: str, account: str | None = None):
-            return self.repository.trade_statistics(start_date, end_date, account)
+        async def trade_statistics(self, start_date: str, end_date: str, account: str | None = None, *, time_zone: ZoneInfo):
+            return self.repository.trade_statistics(start_date, end_date, account, time_zone=time_zone)
 
     repository = TradeRepository(tmp_path / "api.db")
     repository.initialize()
@@ -175,6 +175,42 @@ def test_trade_statistics_api_validates_dates_accounts_and_uses_shanghai_default
     assert client.get("/api/trade-statistics?start_date=2025-10-16&end_date=2026-10-17").status_code == 400
     assert client.get("/api/trade-statistics?account=B").status_code == 404
     assert client.get("/api/trade-statistics?start_date=bad").status_code == 422
+    assert client.get("/api/trade-statistics?time_zone=Unknown/Zone").status_code == 400
+
+
+def test_trade_statistics_api_uses_local_day_boundaries_during_dst_change(tmp_path: Path) -> None:
+    repository = TradeRepository(tmp_path / "local-days.db")
+    repository.initialize()
+    times = [
+        "2026-03-08T04:59:59+00:00",
+        "2026-03-08T05:00:00+00:00",
+        "2026-03-09T03:59:59+00:00",
+        "2026-03-09T04:00:00+00:00",
+    ]
+    for ticket, executed in enumerate(times, start=1):
+        signal_id = f"signal-{ticket}"
+        add_close(repository, signal_id, "__STOPLOSS", [("A", True)])
+        set_execution_time(repository, signal_id, executed)
+    history = HistoryWorker({"currency": "USD", "deals": [
+        {"ticket": ticket, "time": executed, "profit": ticket}
+        for ticket, executed in enumerate(times, start=1)
+    ]})
+    settings = make_settings()
+    service = MultiTradingService(repository, settings)
+    service.workers = {"A": history}
+    app = create_app(settings)
+    app.state.trading_service = service
+
+    response = TestClient(app).get("/api/trade-statistics", params={
+        "start_date": "2026-03-08", "end_date": "2026-03-08", "time_zone": "America/New_York",
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert [boundary.isoformat() for boundary in history.ranges[0]] == [times[1], times[3]]
+    assert data["daily"] == [{"date": "2026-03-08", "take_profit": 0, "stop_loss": 2, "net_profit": 5.0}]
+    assert data["net_profit"] == 5.0
+    assert data["total_signal_count"] == 2
+    assert [deal["time"] for deal in data["recent_deals"]] == [times[2], times[1]]
 
 
 def test_partial_close_allocates_opening_costs_from_before_query(monkeypatch) -> None:

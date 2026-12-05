@@ -22,6 +22,7 @@ function openPage(storage = new Map(), { storageBlocked = false, failRequest = f
   const presets = [7, 30].map(days => Object.assign(element(`preset-${days}`), { dataset: { days } }));
   const requests = [];
   const context = vm.createContext({
+    URLSearchParams,
     Option: function(text, value) { this.text = text; this.value = value; },
     document: {
       querySelector: element,
@@ -58,8 +59,29 @@ function openPage(storage = new Map(), { storageBlocked = false, failRequest = f
     updateAccounts: clients => context.updateStatisticsAccounts(clients),
     setStatusLoader: loader => { context.loadTradingStatus = loader; },
     today: vm.runInContext("isoDate(new Date())", context),
+    localDate: value => context.isoDate(new Date(value)),
+    displayTime: value => context.formatDate(value),
   };
 }
+
+test("statistics use the same browser time zone for the query and displayed times", async () => {
+  const previous = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    const page = openPage();
+    const beforeMidnight = "2026-03-08T04:30:00Z";
+    assert.equal(page.localDate(beforeMidnight), "2026-03-07");
+    assert.equal(page.displayTime(beforeMidnight), "2026/03/07 23:30:00");
+    assert.equal(page.displayTime("2026-03-09T04:30:00Z"), "2026/03/09 00:30:00");
+    await page.load();
+    const params = new URL(page.requests[0], "http://localhost").searchParams;
+    assert.equal(params.get("time_zone"), "America/New_York");
+    assert.match(page.element("#statisticsScope").textContent, /America\/New_York/);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
 
 test("custom applied dates survive page reload and the first dashboard refresh", async () => {
   const storage = new Map();

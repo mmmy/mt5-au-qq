@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -254,8 +255,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         start_date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
         end_date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
         account: str | None = Query(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$"),
+        time_zone: str | None = Query(default=None, max_length=128),
     ) -> TradeStatistics:
-        today = datetime.now(TRADING_TIMEZONE).date()
+        try:
+            display_zone = TRADING_TIMEZONE if time_zone is None else ZoneInfo(time_zone)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail="时区必须是有效的 IANA 时区名称") from exc
+        today = datetime.now(display_zone).date()
         try:
             end = date.fromisoformat(end_date) if end_date else today
             start = date.fromisoformat(start_date) if start_date else end - timedelta(days=6)
@@ -270,8 +276,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         service: MultiTradingService = request.app.state.trading_service
         if account is not None and account not in service.workers:
             raise HTTPException(status_code=404, detail="未知 MT5 客户端")
-        return TradeStatistics(**await request.app.state.trading_service.trade_statistics(
-            start.isoformat(), end.isoformat(), account
+        return TradeStatistics(**await service.trade_statistics(
+            start.isoformat(), end.isoformat(), account, time_zone=display_zone
         ))
 
     app.mount("/static", StaticFiles(directory=app_settings.static_dir), name="static")
