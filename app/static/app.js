@@ -949,6 +949,9 @@ async function clearSignals() {
 function openAlertParameters(alert) {
   const dialog = document.getElementById("alertParametersDialog");
   const content = document.getElementById("alertParametersContent");
+  const issueButton = document.getElementById("recordStrategyIssueButton");
+  issueButton.hidden = !alert.prices?.length;
+  issueButton.onclick = () => window.StrategyIssues.openForAlert(alert.alert_id);
   renderAlertParameters(content, alert);
   dialog.showModal();
 }

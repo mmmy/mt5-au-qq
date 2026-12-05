@@ -2,13 +2,24 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.models import AlertHistoryItem, AlertItem, OrderItem, SignalItem
+from app.errors import ValidationError
+from app.models import (
+    AlertHistoryItem,
+    AlertItem,
+    OrderItem,
+    SignalItem,
+    StrategyCategory,
+    StrategyIssueAlertOption,
+    StrategyIssueItem,
+    StrategyIssueRequest,
+)
 
 
 TRADING_TIMEZONE = ZoneInfo("Asia/Shanghai")
@@ -22,6 +33,13 @@ def statistics_date_bounds(first_day: date, last_day: date, time_zone: ZoneInfo)
     start = datetime.combine(first_day, time.min, tzinfo=time_zone)
     end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=time_zone)
     return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+
+
+def strategy_issue_timestamp(value: datetime) -> str:
+    try:
+        return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (OverflowError, ValueError) as exc:
+        raise ValidationError("问题时间超出支持范围") from exc
 
 
 class TradeRepository:
@@ -81,6 +99,17 @@ class TradeRepository:
                     deleted_at TEXT
                 );
 
+                CREATE TABLE IF NOT EXISTS strategy_issues (
+                    id INTEGER PRIMARY KEY,
+                    request_id TEXT NOT NULL UNIQUE,
+                    category TEXT NOT NULL,
+                    price TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    alert_id INTEGER,
+                    created_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS runtime_settings (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL,
@@ -91,6 +120,8 @@ class TradeRepository:
                     ON trade_signals(received_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_trade_orders_signal_id
                     ON trade_orders(signal_id);
+                CREATE INDEX IF NOT EXISTS idx_strategy_issues_occurred_at
+                    ON strategy_issues(occurred_at DESC, id DESC);
                 """
             )
             columns = {
@@ -530,6 +561,69 @@ class TradeRepository:
                 "UPDATE tv_alert_deletions SET deleted_at = ? WHERE alert_id = ? AND deleted_at IS NULL",
                 (utc_now(), alert_id),
             )
+
+    def list_strategy_issue_alert_options(self) -> list[StrategyIssueAlertOption]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT config.alert_id, config.prices_json, COALESCE(deletion.create_time, config.created_at) AS create_time
+                FROM tv_alert_configs AS config
+                LEFT JOIN tv_alert_deletions AS deletion USING (alert_id)
+                ORDER BY julianday(COALESCE(deletion.create_time, config.created_at)) DESC, config.alert_id DESC
+                """
+            ).fetchall()
+        options = []
+        for row in rows:
+            prices = json.loads(row["prices_json"])
+            if prices:
+                options.append(StrategyIssueAlertOption(
+                    alert_id=row["alert_id"], create_time=row["create_time"], prices=prices,
+                ))
+        return options
+
+    def create_strategy_issue(self, issue: StrategyIssueRequest) -> StrategyIssueItem | None:
+        request_id = str(issue.request_id)
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO strategy_issues (request_id, category, price, occurred_at, description, alert_id, created_at)
+                SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :created_at
+                WHERE EXISTS (
+                    SELECT 1 FROM tv_alert_configs AS config, json_each(config.prices_json) AS price_option
+                    WHERE (:alert_id IS NULL OR config.alert_id = :alert_id) AND price_option.value = :price
+                )
+                ON CONFLICT(request_id) DO NOTHING
+                """,
+                {
+                    "request_id": request_id, "category": issue.category, "price": issue.price,
+                    "occurred_at": strategy_issue_timestamp(issue.occurred_at), "description": issue.description,
+                    "alert_id": issue.alert_id, "created_at": utc_now(),
+                },
+            )
+            row = connection.execute("SELECT * FROM strategy_issues WHERE request_id = ?", (request_id,)).fetchone()
+        return StrategyIssueItem.model_validate(dict(row)) if row else None
+
+    def list_strategy_issues(
+        self, *, category: StrategyCategory | None, price: str | None,
+        occurred_from: datetime | None, occurred_before: datetime | None,
+    ) -> list[StrategyIssueItem]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM strategy_issues
+                WHERE (:category IS NULL OR category = :category)
+                  AND (:price IS NULL OR price = :price)
+                  AND (:occurred_from IS NULL OR occurred_at >= :occurred_from)
+                  AND (:occurred_before IS NULL OR occurred_at < :occurred_before)
+                ORDER BY occurred_at DESC, id DESC
+                """,
+                {
+                    "category": category, "price": price,
+                    "occurred_from": strategy_issue_timestamp(occurred_from) if occurred_from else None,
+                    "occurred_before": strategy_issue_timestamp(occurred_before) if occurred_before else None,
+                },
+            ).fetchall()
+        return [StrategyIssueItem.model_validate(dict(row)) for row in rows]
 
     def _decode_alert_config(self, row: sqlite3.Row) -> dict[str, Any]:
         item = self._row_to_dict(row)

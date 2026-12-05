@@ -455,6 +455,34 @@ h2 {
 .alert-history-feedback p { margin: 0; overflow-wrap: anywhere; }
 .alert-history-prices, .alert-history-date { white-space: normal; overflow-wrap: anywhere; }
 
+.alert-list-heading { flex-wrap: wrap; }
+.alert-list-actions, .strategy-issue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.strategy-issues-dialog { width: min(880px, calc(100vw - 32px)); }
+.strategy-issues-dialog .detail-dialog-header { flex-shrink: 0; }
+.strategy-issues-content { min-height: 0; padding: 18px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.strategy-issue-time-zone, .strategy-issue-option-feedback p { margin: 0; }
+.strategy-issue-option-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.strategy-issue-option-feedback p:empty { display: none; }
+.strategy-issue-option-feedback:not(:has(p:empty)) { margin-top: 8px; }
+.strategy-issue-filters, .strategy-issue-fields { display: grid; gap: 12px; margin-top: 14px; }
+.strategy-issue-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.strategy-issue-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.strategy-issue-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.strategy-issue-filters label, .strategy-issue-fields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+.strategy-issue-filters input, .strategy-issue-filters select,
+.strategy-issue-fields input, .strategy-issue-fields select, .strategy-issue-form textarea {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
+}
+.strategy-issue-description, .strategy-issue-filters .strategy-issue-actions { grid-column: 1 / -1; }
+.strategy-issue-form textarea { min-height: 105px; resize: vertical; font: inherit; white-space: pre-wrap; }
+.strategy-issue-form textarea:focus-visible, .strategy-issues-dialog input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.strategy-issue-actions { justify-content: flex-end; }
+.strategy-issue-form .strategy-issue-actions { margin-top: 16px; }
+.strategy-issues-dialog td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.strategy-issues-dialog .strategy-issue-note { white-space: pre-wrap; }
+.strategy-issue-recorded { display: block; margin-top: 3px; color: var(--muted); }
+
 .action-button {
   border-color: var(--border);
   background: var(--panel-soft);
@@ -990,4 +1018,8 @@ a:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px soli
   .signal-settings-body { padding: 18px; overscroll-behavior: contain; }
   .signal-settings-row label { min-height: 44px; margin-right: 16px; }
   .detail-dialog textarea { min-height: 0; flex: 1; font-size: 14px; }
+  .strategy-issues-content { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .strategy-issue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strategy-issue-fields { grid-template-columns: minmax(0, 1fr); }
+  .strategy-issues-dialog input, .strategy-issues-dialog select, .strategy-issue-form textarea { font-size: 16px; }
 }

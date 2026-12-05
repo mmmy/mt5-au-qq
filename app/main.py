@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.alert_service import AlertService
@@ -31,6 +32,10 @@ from app.models import (
     ManualActionResponse,
     OrderItem,
     SignalItem,
+    StrategyCategory,
+    StrategyIssueAlertOption,
+    StrategyIssueItem,
+    StrategyIssueRequest,
     TradeAction,
     TradingRuntimeStatus,
     TradingToggleResponse,
@@ -172,6 +177,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/api/alerts/{alert_id}", response_model=DeleteAlertResponse)
     async def delete_alert(alert_id: int, request: Request) -> DeleteAlertResponse:
         return await request.app.state.alert_service.delete_alert(alert_id)
+
+    @app.get("/api/strategy-issues/alert-options", response_model=list[StrategyIssueAlertOption])
+    def strategy_issue_alert_options(request: Request) -> list[StrategyIssueAlertOption]:
+        return request.app.state.trading_service.repository.list_strategy_issue_alert_options()
+
+    @app.get("/api/strategy-issues", response_model=list[StrategyIssueItem])
+    def list_strategy_issues(
+        request: Request,
+        category: StrategyCategory | None = None,
+        price: str | None = Query(default=None, min_length=1, max_length=1000),
+        occurred_from: AwareDatetime | None = None,
+        occurred_before: AwareDatetime | None = None,
+    ) -> list[StrategyIssueItem]:
+        if occurred_from is not None and occurred_before is not None and occurred_from >= occurred_before:
+            raise HTTPException(status_code=400, detail="查询开始时间必须早于结束时间。")
+        return request.app.state.trading_service.repository.list_strategy_issues(
+            category=category, price=price, occurred_from=occurred_from, occurred_before=occurred_before,
+        )
+
+    @app.post("/api/strategy-issues", response_model=StrategyIssueItem, status_code=status.HTTP_201_CREATED)
+    def create_strategy_issue(data: StrategyIssueRequest, request: Request) -> StrategyIssueItem:
+        issue = request.app.state.trading_service.repository.create_strategy_issue(data)
+        if issue is None:
+            raise HTTPException(status_code=400, detail="请选择已有警报保存的水平价。")
+        return issue
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:

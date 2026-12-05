@@ -152,13 +152,16 @@
       </section>
 
       <section class="panel" aria-labelledby="listTitle">
-        <div class="panel-heading list-heading">
+        <div class="panel-heading list-heading alert-list-heading">
           <div>
             <h2 id="listTitle">当前警报</h2>
             <p id="listSummary">正在加载……</p>
             <span id="loadingIndicator" class="loading-indicator" hidden>同步中</span>
           </div>
-          <button id="openAlertHistoryButton" class="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="alertHistoryDialog">历史警报</button>
+          <div class="alert-list-actions">
+            <button id="openAlertHistoryButton" class="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="alertHistoryDialog">历史警报</button>
+            <button id="openStrategyIssuesButton" class="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="strategyIssuesDialog">策略问题</button>
+          </div>
         </div>
 
         <div class="table-wrap" tabindex="0" role="region" aria-label="当前警报列表">
@@ -315,8 +318,85 @@
         </header>
         <div id="alertParametersContent" class="signal-settings-body"></div>
         <footer class="detail-dialog-footer">
+          <button id="recordStrategyIssueButton" class="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="strategyIssuesDialog" hidden>记录问题</button>
           <button class="button button-secondary" type="button" data-close-alert-parameters>关闭</button>
         </footer>
+      </div>
+    </dialog>
+
+    <dialog id="strategyIssuesDialog" class="detail-dialog strategy-issues-dialog" aria-labelledby="strategyIssuesTitle">
+      <div class="detail-dialog-content">
+        <header class="detail-dialog-header">
+          <h2 id="strategyIssuesTitle">策略问题</h2>
+          <button id="closeStrategyIssuesButton" class="dialog-close-button" type="button" aria-label="关闭策略问题">×</button>
+        </header>
+        <div class="strategy-issues-content">
+          <p class="form-help strategy-issue-time-zone">浏览器时区 <span id="strategyIssueTimeZone"></span></p>
+          <div class="strategy-issue-option-feedback">
+            <p id="strategyIssueOptionsStatus" class="form-help" role="status"></p>
+            <button id="retryStrategyIssueOptions" class="button button-secondary" type="button" hidden>重试读取价位</button>
+          </div>
+          <div id="strategyIssueQueryView">
+            <form id="strategyIssueFilters" class="strategy-issue-filters">
+              <label>策略类别
+                <select id="strategyIssueFilterCategory"><option value="">全部类别</option></select>
+              </label>
+              <label>水平价
+                <select id="strategyIssueFilterPrice"><option value="">全部水平价</option></select>
+              </label>
+              <label>开始日期 <input id="strategyIssueFilterStart" type="date"></label>
+              <label>结束日期 <input id="strategyIssueFilterEnd" type="date"></label>
+              <div class="strategy-issue-actions">
+                <button class="button button-secondary" type="submit">查询</button>
+                <button id="newStrategyIssueButton" class="button button-primary" type="button">新增记录</button>
+              </div>
+            </form>
+            <p id="strategyIssueQueryStatus" class="form-help" role="status"></p>
+            <div id="strategyIssueTable" class="table-wrap" tabindex="0" role="region" aria-label="策略问题记录" hidden>
+              <table class="responsive-data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">策略类别</th>
+                    <th scope="col">水平价</th>
+                    <th scope="col">发生时间</th>
+                    <th scope="col">关联警报</th>
+                    <th scope="col">问题说明</th>
+                  </tr>
+                </thead>
+                <tbody id="strategyIssueRows"></tbody>
+              </table>
+            </div>
+          </div>
+          <form id="strategyIssueForm" class="strategy-issue-form" hidden>
+            <fieldset id="strategyIssueFields">
+              <div class="strategy-issue-fields">
+                <label>策略类别
+                  <select id="strategyIssueCategory" required>
+                    <option value="">请选择</option>
+                    <option>回调 · 5 分钟与 2 分钟共振</option>
+                    <option>回调 · 30 分钟收盘形态确认与 2 分钟穿价后的分型</option>
+                    <option>突破</option>
+                  </select>
+                </label>
+                <label>关联警报（可选）
+                  <select id="strategyIssueAlert"><option value="">全部警报的价位</option></select>
+                </label>
+                <label>水平价
+                  <select id="strategyIssuePrice" required disabled><option value="">请选择水平价</option></select>
+                </label>
+                <label>问题发生时间 <input id="strategyIssueOccurredAt" type="datetime-local" required></label>
+                <label class="strategy-issue-description">问题说明
+                  <textarea id="strategyIssueDescription" rows="4" maxlength="2000" placeholder="预期表现和实际表现" required></textarea>
+                </label>
+              </div>
+              <p id="strategyIssueSaveError" class="form-help bad" role="alert" hidden></p>
+              <div class="strategy-issue-actions">
+                <button id="backToStrategyIssueQuery" class="button button-secondary" type="button">返回查询</button>
+                <button id="saveStrategyIssue" class="button button-primary" type="submit" disabled>保存记录</button>
+              </div>
+            </fieldset>
+          </form>
+        </div>
       </div>
     </dialog>
 
@@ -394,6 +474,7 @@
 
     <script src="/static/trade-charts.js" defer></script>
     <script src="/static/app.js" defer></script>
+    <script src="/static/strategy-issues.js" defer></script>
     <script src="/static/browser-sync.js" defer></script>
   </body>
 </html>
