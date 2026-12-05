@@ -93,7 +93,7 @@ class StrategyIssueRequest(BaseModel):
     price: str = Field(min_length=1, max_length=1000, strict=True)
     occurred_at: AwareDatetime
     description: str = Field(min_length=1, max_length=2000)
-    alert_id: int | None = Field(default=None, gt=0, le=9_223_372_036_854_775_807, strict=True)
+    alert_id: int = Field(gt=0, le=9_223_372_036_854_775_807, strict=True)
     request_id: UUID = Field(default_factory=uuid4)
 
 

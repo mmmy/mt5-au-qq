@@ -37,7 +37,7 @@ def statistics_date_bounds(first_day: date, last_day: date, time_zone: ZoneInfo)
 
 def strategy_issue_timestamp(value: datetime) -> str:
     try:
-        return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+        return value.astimezone(timezone.utc).replace(second=0, microsecond=0).isoformat(timespec="microseconds")
     except (OverflowError, ValueError) as exc:
         raise ValidationError("问题时间超出支持范围") from exc
 
@@ -590,7 +590,7 @@ class TradeRepository:
                 SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :created_at
                 WHERE EXISTS (
                     SELECT 1 FROM tv_alert_configs AS config, json_each(config.prices_json) AS price_option
-                    WHERE (:alert_id IS NULL OR config.alert_id = :alert_id) AND price_option.value = :price
+                    WHERE config.alert_id = :alert_id AND price_option.value = :price
                 )
                 ON CONFLICT(request_id) DO NOTHING
                 """,
@@ -604,24 +604,19 @@ class TradeRepository:
         return StrategyIssueItem.model_validate(dict(row)) if row else None
 
     def list_strategy_issues(
-        self, *, category: StrategyCategory | None, price: str | None,
-        occurred_from: datetime | None, occurred_before: datetime | None,
+        self, *, category: StrategyCategory | None, price: str | None, occurred_at: datetime | None,
     ) -> list[StrategyIssueItem]:
+        occurred_minute = strategy_issue_timestamp(occurred_at)[:16] if occurred_at else None
         with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
                 SELECT * FROM strategy_issues
                 WHERE (:category IS NULL OR category = :category)
                   AND (:price IS NULL OR price = :price)
-                  AND (:occurred_from IS NULL OR occurred_at >= :occurred_from)
-                  AND (:occurred_before IS NULL OR occurred_at < :occurred_before)
+                  AND (:occurred_minute IS NULL OR substr(occurred_at, 1, 16) = :occurred_minute)
                 ORDER BY occurred_at DESC, id DESC
                 """,
-                {
-                    "category": category, "price": price,
-                    "occurred_from": strategy_issue_timestamp(occurred_from) if occurred_from else None,
-                    "occurred_before": strategy_issue_timestamp(occurred_before) if occurred_before else None,
-                },
+                {"category": category, "price": price, "occurred_minute": occurred_minute},
             ).fetchall()
         return [StrategyIssueItem.model_validate(dict(row)) for row in rows]
 

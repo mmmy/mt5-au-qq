@@ -187,20 +187,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         category: StrategyCategory | None = None,
         price: str | None = Query(default=None, min_length=1, max_length=1000),
-        occurred_from: AwareDatetime | None = None,
-        occurred_before: AwareDatetime | None = None,
+        occurred_at: AwareDatetime | None = None,
     ) -> list[StrategyIssueItem]:
-        if occurred_from is not None and occurred_before is not None and occurred_from >= occurred_before:
-            raise HTTPException(status_code=400, detail="查询开始时间必须早于结束时间。")
         return request.app.state.trading_service.repository.list_strategy_issues(
-            category=category, price=price, occurred_from=occurred_from, occurred_before=occurred_before,
+            category=category, price=price, occurred_at=occurred_at,
         )
 
     @app.post("/api/strategy-issues", response_model=StrategyIssueItem, status_code=status.HTTP_201_CREATED)
     def create_strategy_issue(data: StrategyIssueRequest, request: Request) -> StrategyIssueItem:
         issue = request.app.state.trading_service.repository.create_strategy_issue(data)
         if issue is None:
-            raise HTTPException(status_code=400, detail="请选择已有警报保存的水平价。")
+            raise HTTPException(status_code=400, detail="请选择关联警报中保存的水平价。")
         return issue
 
     @app.get("/api/health", response_model=HealthResponse)

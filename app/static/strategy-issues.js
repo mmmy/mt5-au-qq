@@ -7,8 +7,7 @@
   const filters = document.getElementById("strategyIssueFilters");
   const filterCategory = document.getElementById("strategyIssueFilterCategory");
   const filterPrice = document.getElementById("strategyIssueFilterPrice");
-  const filterStart = document.getElementById("strategyIssueFilterStart");
-  const filterEnd = document.getElementById("strategyIssueFilterEnd");
+  const filterTime = document.getElementById("strategyIssueFilterTime");
   const queryStatus = document.getElementById("strategyIssueQueryStatus");
   const table = document.getElementById("strategyIssueTable");
   const rows = document.getElementById("strategyIssueRows");
@@ -25,11 +24,14 @@
   const optionsStatus = document.getElementById("strategyIssueOptionsStatus");
   const retryOptions = document.getElementById("retryStrategyIssueOptions");
   let alertOptions = [];
-  let allPrices = [];
   let optionsRequest = 0;
   let queryRequest = 0;
   let saving = false;
   let pendingSave = null;
+  const occurrenceFormatter = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: browserTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
 
   document.getElementById("strategyIssueTimeZone").textContent = browserTimeZone;
   filterCategory.append(...[...category.options].slice(1).map(option => option.cloneNode(true)));
@@ -42,8 +44,9 @@
 
   function updatePriceChoices() {
     const alert = alertOptions.find(option => String(option.alert_id) === alertSelect.value);
-    const prices = alert?.prices ?? allPrices;
-    replaceOptions(price, prices.map(value => new Option(value, value)), "请选择水平价");
+    const prices = alert?.prices ?? [];
+    const placeholder = alert ? "请选择水平价" : "请先选择关联警报";
+    replaceOptions(price, prices.map(value => new Option(value, value)), placeholder);
     price.disabled = !prices.length;
     saveButton.disabled = !prices.length;
   }
@@ -56,11 +59,11 @@
       const options = await apiRequest("/api/strategy-issues/alert-options");
       if (request !== optionsRequest || !dialog.open) return;
       alertOptions = options;
-      allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
+      const allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
       const choices = options.map(alert => new Option(
         `#${alert.alert_id} · ${formatDate(alert.create_time)}`, String(alert.alert_id),
       ));
-      replaceOptions(alertSelect, choices, "全部警报的价位");
+      replaceOptions(alertSelect, choices, "请选择关联警报");
       replaceOptions(filterPrice, allPrices.map(value => new Option(value, value)), "全部水平价");
       const selectedAlert = choices.find(option => option.value === String(alertId));
       if (selectedAlert) alertSelect.value = selectedAlert.value;
@@ -83,11 +86,7 @@
       const row = document.createElement("tr");
       appendCell(row, issue.category);
       appendCell(row, issue.price);
-      const time = appendCell(row, formatDate(issue.occurred_at));
-      const recorded = document.createElement("small");
-      recorded.className = "strategy-issue-recorded";
-      recorded.textContent = `记录于 ${formatDate(issue.created_at)}`;
-      time.append(recorded);
+      appendCell(row, occurrenceFormatter.format(new Date(issue.occurred_at)));
       appendCell(row, issue.alert_id ? `#${issue.alert_id}` : "—");
       appendCell(row, issue.description, "strategy-issue-note");
       labelTableRow(row, headings);
@@ -104,14 +103,14 @@
     table.hidden = true;
     queryStatus.textContent = "正在读取问题记录……";
     try {
-      const start = filterStart.value;
-      const end = filterEnd.value;
-      if (start && end && start > end) throw new Error("开始日期不能晚于结束日期。");
       const params = new URLSearchParams();
       if (filterCategory.value) params.set("category", filterCategory.value);
       if (filterPrice.value) params.set("price", filterPrice.value);
-      if (start) params.set("occurred_from", new Date(`${start}T00:00`).toISOString());
-      if (end) params.set("occurred_before", new Date(`${shiftISODate(end, 1)}T00:00`).toISOString());
+      if (filterTime.value) {
+        const time = selectedOccurrence(filterTime.value);
+        if (!time) throw new Error("请选择有效的发生时间。");
+        params.set("occurred_at", time);
+      }
       const issues = await apiRequest(`/api/strategy-issues?${params}`);
       if (request === queryRequest && dialog.open) renderIssues(issues, saved);
     } catch (error) {
@@ -136,30 +135,28 @@
     queryStatus.textContent = "";
     saveError.hidden = true;
     alertOptions = [];
-    allPrices = [];
     alertSelect.disabled = true;
     filterPrice.disabled = true;
-    replaceOptions(alertSelect, [], "全部警报的价位");
+    replaceOptions(alertSelect, [], "请选择关联警报");
     replaceOptions(filterPrice, [], "全部水平价");
     updatePriceChoices();
     retryOptions.onclick = () => loadOptions(alertId);
     dialog.showModal();
-    showForm(alertId !== null);
+    showForm(true);
     loadOptions(alertId);
-    if (alertId === null) loadIssues();
   }
 
-  function selectedOccurrence() {
-    const time = new Date(occurredAt.value);
-    if (Number.isNaN(time.getTime())) return null;
+  function selectedOccurrence(value) {
+    const time = new Date(value);
+    if (Number.isNaN(time.getTime()) || time.getSeconds() || time.getMilliseconds()) return null;
     const clock = [time.getHours(), time.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
-    return `${isoDate(time)}T${clock}` === occurredAt.value.slice(0, 16) ? time.toISOString() : null;
+    return `${isoDate(time)}T${clock}` === value.slice(0, 16) ? time.toISOString() : null;
   }
 
   async function saveIssue(event) {
     event.preventDefault();
-    if (saving || !form.reportValidity()) return;
-    const time = selectedOccurrence();
+    if (saving || price.disabled || !form.reportValidity()) return;
+    const time = selectedOccurrence(occurredAt.value);
     const note = description.value.trim();
     if (!note || !time) {
       saveError.textContent = note ? "请选择有效的发生时间。" : "请填写问题说明。";
@@ -169,7 +166,7 @@
     }
     const payload = {
       category: category.value, price: price.value, occurred_at: time, description: note,
-      alert_id: alertSelect.value ? Number(alertSelect.value) : null,
+      alert_id: Number(alertSelect.value),
     };
     const key = JSON.stringify(payload);
     if (pendingSave?.key !== key) pendingSave = { key, requestId: createRequestId() };
@@ -208,7 +205,7 @@
   form.addEventListener("submit", saveIssue);
   alertSelect.addEventListener("change", updatePriceChoices);
   newButton.addEventListener("click", () => showForm(true));
-  document.getElementById("backToStrategyIssueQuery").addEventListener("click", () => {
+  document.getElementById("showStrategyIssueQueryButton").addEventListener("click", () => {
     showForm(false);
     loadIssues();
   });

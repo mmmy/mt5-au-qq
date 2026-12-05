@@ -465,7 +465,7 @@ h2 {
 .strategy-issue-option-feedback p:empty { display: none; }
 .strategy-issue-option-feedback:not(:has(p:empty)) { margin-top: 8px; }
 .strategy-issue-filters, .strategy-issue-fields { display: grid; gap: 12px; margin-top: 14px; }
-.strategy-issue-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.strategy-issue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); }
 .strategy-issue-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .strategy-issue-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .strategy-issue-filters label, .strategy-issue-fields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
@@ -481,7 +481,6 @@ h2 {
 .strategy-issue-form .strategy-issue-actions { margin-top: 16px; }
 .strategy-issues-dialog td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .strategy-issues-dialog .strategy-issue-note { white-space: pre-wrap; }
-.strategy-issue-recorded { display: block; margin-top: 3px; color: var(--muted); }
 
 .action-button {
   border-color: var(--border);
@@ -1020,6 +1019,7 @@ a:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px soli
   .detail-dialog textarea { min-height: 0; flex: 1; font-size: 14px; }
   .strategy-issues-content { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
   .strategy-issue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strategy-issue-filter-time { grid-column: 1 / -1; }
   .strategy-issue-fields { grid-template-columns: minmax(0, 1fr); }
   .strategy-issues-dialog input, .strategy-issues-dialog select, .strategy-issue-form textarea { font-size: 16px; }
 }
