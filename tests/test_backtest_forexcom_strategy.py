@@ -17,6 +17,7 @@ from scripts.backtest_forexcom_strategy import (
     iso,
     shape_flags,
     signal_at,
+    signal_bars,
 )
 
 
@@ -62,18 +63,54 @@ def test_asymmetric_engulfing_and_pinbar_more_are_preserved():
     (1, Level(100), "30m+1h多头共振+4h站上价格线"),
     (-1, Level(110), "30m+1h空头共振+4h站下价格线"),
 ])
-def test_hour_confluence_uses_thirty_minute_extreme_and_previous_h4(side, level, expected):
+def test_hour_confluence_uses_pattern_price_and_previous_h4(side, level, expected):
     state = SignalState()
     pattern = (True, False, False, False, False)
     higher = [(False, pattern), (True, pattern), (True, pattern)]
     current = bar(58, 103, 106, 101, 105)
-    thirty = bar(30, 103, 112, 99, 105, minutes=30)
+    confluence_extreme = 99 if side == 1 else -112
     prior_h4 = bar(-240, 106, 110, 105, 109, minutes=240)
-    result = signal_at(10, current, side, level, pattern, (float("inf"), ""), higher, thirty, prior_h4, state, P)
+    result = signal_at(10, current, side, level, pattern, (float("inf"), ""), higher, confluence_extreme, prior_h4, state, P)
     assert result.entry == expected
     higher = [(False, pattern)] * 3
     result = signal_at(251, bar(60), side, level, pattern, (float("inf"), ""), higher, None, prior_h4, state, P)
     assert not result.entry
+
+
+def test_long_confluence_uses_the_lower_of_thirty_minute_pinbar_and_hourly_fractal():
+    series = {
+        2: Series([bar(58, 103, 105.2, 100.5, 105)]),
+        5: Series([bar(55, 103, 105.2, 100.5, 105, minutes=5)]),
+        15: Series([bar(45, 103, 105.2, 100.5, 105, minutes=15)]),
+        30: Series([bar(30, 103, 105.2, 100.5, 105, minutes=30)]),
+        60: Series([
+            bar(-120, 102, 108, 101, 103, minutes=60),
+            bar(-60, 103, 104, 99, 101, minutes=60),
+            bar(0, 103, 106, 100.1, 105, minutes=60),
+        ]),
+        240: Series([bar(-240, 106, 110, 105, 109, minutes=240), bar(0, minutes=240)]),
+    }
+    _, levels, signals = next(signal_bars(series, P))
+    assert levels[0].price == 100
+    assert signals[0].entry == "30m+1h多头共振+4h站上价格线"
+
+
+def test_short_confluence_uses_the_higher_of_thirty_minute_pinbar_and_hourly_fractal():
+    series = {
+        2: Series([bar(58, 107, 109.5, 104.8, 105)]),
+        5: Series([bar(55, 107, 109.5, 104.8, 105, minutes=5)]),
+        15: Series([bar(45, 107, 109.5, 104.8, 105, minutes=15)]),
+        30: Series([bar(30, 107, 109.5, 104.8, 105, minutes=30)]),
+        60: Series([
+            bar(-120, 108, 109, 102, 107, minutes=60),
+            bar(-60, 107, 111, 106, 109, minutes=60),
+            bar(0, 107, 109.9, 104, 105, minutes=60),
+        ]),
+        240: Series([bar(-240, 104, 105, 100, 101, minutes=240), bar(0, minutes=240)]),
+    }
+    _, levels, signals = next(signal_bars(series, P))
+    assert levels[1].price == 110
+    assert signals[1].entry == "30m+1h空头共振+4h站下价格线"
 
 
 def test_stop_fills_on_entry_bar_and_spent_level_cannot_resubmit():

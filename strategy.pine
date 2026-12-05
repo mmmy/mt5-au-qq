@@ -389,13 +389,30 @@ bearishInsideBar = insideBar and close < bodyLower[2]
 bgcolor(showInsidebar and bullishInsideBar ? color.new(color.green, 70) : na)
 bgcolor(showInsidebar and bearishInsideBar ? color.new(color.red, 70) : na)
 // 吞没
-tumoLong = (downBar[1] and upBar and close[1] >= open and open[1] <= close) or (
-  useTunmo3 ? (downBar[2] and upBar[1] and upBar and open[1] <= close[3] and close > open[2]) : false)
-tumoShort = (upBar[1] and downBar and open >= close[1] and close < open[1]) or (
-  useTunmo3 ? (upBar[2] and downBar[1] and downBar and open[1] >= close[3] and close < open[2]) : false)
+tumoLongTwoBars = downBar[1] and upBar and close[1] >= open and open[1] <= close
+tumoLongThreeBars = useTunmo3 and downBar[2] and upBar[1] and upBar and open[1] <= close[3] and close > open[2]
+tumoLong = tumoLongTwoBars or tumoLongThreeBars
+tumoShortTwoBars = upBar[1] and downBar and open >= close[1] and close < open[1]
+tumoShortThreeBars = useTunmo3 and upBar[2] and downBar[1] and downBar and open[1] >= close[3] and close < open[2]
+tumoShort = tumoShortTwoBars or tumoShortThreeBars
 
 bgcolor(showTunmo and tumoLong ? color.new(color.green, 70) : na)
 bgcolor(showTunmo and tumoShort ? color.new(color.red, 70) : na)
+
+// 在请求周期内计算参与共振的形态极值。分型的极值在中间 K 线。
+float longPatternLow = if bullishInsideBar or tumoLongThreeBars
+    math.min(low, low[1], low[2])
+else if fractalBottom or tumoLongTwoBars
+    math.min(low, low[1])
+else
+    low
+
+float shortPatternHigh = if bearishInsideBar or tumoShortThreeBars
+    math.max(high, high[1], high[2])
+else if fractalTop or tumoShortTwoBars
+    math.max(high, high[1])
+else
+    high
 
 isInLongPirce = not (high < longPriceMin) and not (low > longPriceMax) and longPriceIndex >= 0
 isInShortPrice = not (high < shortPriceMin) and not (low > shortPriceMax) and shortPriceIndex >= 0
@@ -407,11 +424,11 @@ isInShortPrice = not (high < shortPriceMin) and not (low > shortPriceMax) and sh
 [fractalTop_15m, fractalBottom_15m, pinbarUp_15m, pinbarDown_15m, pinbarMore_15m, bullishInsideBar_15m, bearishInsideBar_15m, tumoLong_15m, tumoShort_15m, time_close_15] = request.security(syminfo.tickerid, '15',
   [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close], lookahead = barmerge.lookahead_on)
 
-[fractalTop_30m, fractalBottom_30m, pinbarUp_30m, pinbarDown_30m, pinbarMore_30m, bullishInsideBar_30m, bearishInsideBar_30m, tumoLong_30m, tumoShort_30m, time_close_30] = request.security(syminfo.tickerid, '30',
-  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close], lookahead = barmerge.lookahead_on)
+[fractalTop_30m, fractalBottom_30m, pinbarUp_30m, pinbarDown_30m, pinbarMore_30m, bullishInsideBar_30m, bearishInsideBar_30m, tumoLong_30m, tumoShort_30m, time_close_30, longPatternLow_30m, shortPatternHigh_30m] = request.security(syminfo.tickerid, '30',
+  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close, longPatternLow, shortPatternHigh], lookahead = barmerge.lookahead_on)
 
-[fractalTop_1h, fractalBottom_1h, pinbarUp_1h, pinbarDown_1h, pinbarMore_1h, bullishInsideBar_1h, bearishInsideBar_1h, tumoLong_1h, tumoShort_1h, time_close_1h] = request.security(syminfo.tickerid, '60',
-  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close], lookahead = barmerge.lookahead_on)
+[fractalTop_1h, fractalBottom_1h, pinbarUp_1h, pinbarDown_1h, pinbarMore_1h, bullishInsideBar_1h, bearishInsideBar_1h, tumoLong_1h, tumoShort_1h, time_close_1h, longPatternLow_1h, shortPatternHigh_1h] = request.security(syminfo.tickerid, '60',
+  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close, longPatternLow, shortPatternHigh], lookahead = barmerge.lookahead_on)
 
 isClose_15 = time_close == time_close_15
 isClose_30 = time_close == time_close_30
@@ -453,8 +470,8 @@ var gzpriceLong = 0.0
 var gzpriceShort = 0.0
 bs_long_gz_30_1h = ta.barssince(long_gz_30_1h)
 bs_short_gz_30_1h = ta.barssince(short_gz_30_1h)
-lastLongGzLow = ta.valuewhen(long_gz_30_1h, low, 0)
-lastShortGzHigh = ta.valuewhen(short_gz_30_1h, high, 0)
+lastLongGzLow = ta.valuewhen(long_gz_30_1h, math.min(longPatternLow_30m, longPatternLow_1h), 0)
+lastShortGzHigh = ta.valuewhen(short_gz_30_1h, math.max(shortPatternHigh_30m, shortPatternHigh_1h), 0)
 
 // 上一根已收盘4小时K线至少2/3实体在当前有效看多价格上方，不要求确认晚于共振。
 longSignalGz = barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and lastLongGzLow < longPrice

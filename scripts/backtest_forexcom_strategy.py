@@ -128,6 +128,11 @@ def load_bars(path: Path, timeframe: int, server: str) -> list[Bar]:
 
 
 def shape_flags(bars: list[Bar], index: int, side: int, p: Parameters) -> tuple[bool, ...]:
+    flags, _ = shape_flags_and_extreme(bars, index, side, p)
+    return flags
+
+
+def shape_flags_and_extreme(bars: list[Bar], index: int, side: int, p: Parameters) -> tuple[tuple[bool, ...], float]:
     bar = bars[index]
     prev = bars[index - 1] if index >= 1 else None
     prev2 = bars[index - 2] if index >= 2 else None
@@ -157,7 +162,15 @@ def shape_flags(bars: list[Bar], index: int, side: int, p: Parameters) -> tuple[
     engulf_three = bool(p.engulf_three and prev3 and up and prev.close * side > prev.open * side
                         and prev2.close * side < prev2.open * side
                         and prev.open * side <= prev3.close * side and bar.close * side > prev2.open * side)
-    return fractal, pinbar, pinbar_more, inside, engulf_two or engulf_three
+    flags = (fractal, pinbar, pinbar_more, inside, engulf_two or engulf_three)
+    # A minimum in the mirrored prices selects the maximum high for shorts.
+    if inside or engulf_three:
+        pattern_extreme = min(lower(bar), lower(prev), lower(prev2))
+    elif fractal or engulf_two:
+        pattern_extreme = min(lower(bar), lower(prev))
+    else:
+        pattern_extreme = lower(bar)
+    return flags, pattern_extreme
 
 
 @dataclass(frozen=True)
@@ -230,7 +243,7 @@ class Signal:
     entry: str = ""
 
 
-def signal_at(index, bar, side, level, flags, five, higher, confirmed_30m, confirmed_h4, state, p):
+def signal_at(index, bar, side, level, flags, five, higher, confluence_extreme, confirmed_h4, state, p):
     if crossed(bar, level, side):
         state.last_cross = index
     if flags[0] and index - state.last_cross < 3:
@@ -243,9 +256,9 @@ def signal_at(index, bar, side, level, flags, five, higher, confirmed_30m, confi
     same15 = close15 and any(shapes15)
     same30 = close30 and any(shapes30)
     same60 = close60 and any(shapes60)
-    if same30 and same60 and confirmed_30m is not None:
+    if same30 and same60 and confluence_extreme is not None:
         state.last_hour_confluence = index
-        state.confluence_extreme = confirmed_30m.low if side == 1 else -confirmed_30m.high
+        state.confluence_extreme = confluence_extreme
 
     if p.side == ("看空" if side == 1 else "看多"):
         return Signal()
@@ -411,14 +424,13 @@ def signal_bars(series: dict[int, Series], p: Parameters, *, live_from: int | No
     level_state = LevelsAtClose(thirty, p, 2)
     states = [SignalState(), SignalState()]
     five = [five_minute_values(series[5], thirty, side, p) for side in (1, -1)]
-    shape_cache = {minutes: [[shape_flags(series[minutes].bars, i, side, p)
+    shape_cache = {minutes: [[shape_flags_and_extreme(series[minutes].bars, i, side, p)
                               for i in range(len(series[minutes].bars))] for side in (1, -1)]
                    for minutes in (15, 30, 60)}
     hour_so_far = None
     for index, bar in enumerate(two.bars):
         use_live = live_from is not None and bar.end > live_from
         current_levels = level_state.update(bar)
-        confirmed_30m = thirty.ends.get(bar.end)
         five_index = series[5].at(bar.end - 1 if use_live else bar.start, offset=1)
         h4_index = h4.at(bar.start, offset=1)
         hour = series[60]
@@ -433,6 +445,7 @@ def signal_bars(series: dict[int, Series], p: Parameters, *, live_from: int | No
         signals = []
         for offset, side in enumerate((1, -1)):
             higher = []
+            confirmed_pattern_extremes = []
             for minutes in (15, 30, 60):
                 current = series[minutes]
                 higher_index = current.at(bar.start)
@@ -440,16 +453,19 @@ def signal_bars(series: dict[int, Series], p: Parameters, *, live_from: int | No
                     higher.append((False, (False,) * 5))
                     continue
                 confirmed = current.bars[higher_index].end == bar.end
-                flags = shape_cache[minutes][offset][higher_index]
+                flags, pattern_extreme = shape_cache[minutes][offset][higher_index]
+                if minutes in (30, 60) and confirmed:
+                    confirmed_pattern_extremes.append(pattern_extreme)
                 if use_live and minutes == 60 and not confirmed:
                     # The 30m branch of Pine can inspect the still open hourly candle.
                     history = current.bars[max(0, higher_index - 3):higher_index] + [hour_so_far]
                     flags = shape_flags(history, len(history) - 1, side, p)
                 higher.append((confirmed, flags))
+            confluence_extreme = min(confirmed_pattern_extremes) if len(confirmed_pattern_extremes) == 2 else None
             signals.append(signal_at(
                 index, bar, side, current_levels[offset], shape_flags(two.bars, index, side, p),
                 five[offset][five_index] if five_index >= 0 else (inf, ""), higher,
-                confirmed_30m, h4.bars[h4_index] if h4_index >= 0 else None, states[offset], p,
+                confluence_extreme, h4.bars[h4_index] if h4_index >= 0 else None, states[offset], p,
             ))
         yield bar, current_levels, tuple(signals)
 
