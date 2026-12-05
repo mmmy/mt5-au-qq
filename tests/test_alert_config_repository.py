@@ -6,7 +6,7 @@ import sqlite3
 from app.trade_repository import TradeRepository
 
 
-def test_alert_config_round_trip_and_delete(tmp_path: Path) -> None:
+def test_alert_config_round_trip(tmp_path: Path) -> None:
     repository = TradeRepository(tmp_path / "trading.db")
     repository.initialize()
     repository.upsert_alert_config(
@@ -27,9 +27,6 @@ def test_alert_config_round_trip_and_delete(tmp_path: Path) -> None:
     assert config["resolution"] == "5"
     assert config["email"] == 1
 
-    repository.delete_alert_config(123)
-    assert repository.get_alert_configs([123]) == {}
-
 
 def test_old_alert_schema_migrates_without_inventing_snapshot(tmp_path: Path) -> None:
     database = tmp_path / "legacy.db"
@@ -39,10 +36,14 @@ def test_old_alert_schema_migrates_without_inventing_snapshot(tmp_path: Path) ->
             valid_bars INTEGER NOT NULL, start_time_ms INTEGER NOT NULL, end_time_ms INTEGER NOT NULL,
             resolution TEXT NOT NULL, created_at TEXT NOT NULL)""")
         connection.execute("INSERT INTO tv_alert_configs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                           (12, '["4600"]', "自动", 720, 1000, 86401000, "2", "legacy"))
+                           (12, '["4600"]', "自动", 720, 1000, 86401000, "2", "2026-08-23T10:00:00Z"))
     repository = TradeRepository(database)
     repository.initialize()
     repository.initialize()
     record = repository.get_alert_configs([12])[12]
     assert record["prices"] == ["4600"]
     assert record["signal_settings"] is None and record["valid_hours"] is None and record["email"] is None
+    history, = repository.list_alert_history()
+    assert history.alert_id == 12 and history.prices == ["4600"]
+    assert history.create_time == "2026-08-23T10:00:00Z" and history.deleted_at is None
+    assert history.signal_settings is None

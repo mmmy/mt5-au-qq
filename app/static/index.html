@@ -26,6 +26,7 @@
         <a href="#tradingTitle">交易控制</a>
         <a href="#createTitle">创建警报</a>
         <a href="#listTitle">当前警报</a>
+        <a href="#alertHistoryTitle">历史警报</a>
         <a href="#statisticsTitle">交易统计</a>
         <a href="#signalTitle">信号记录</a>
       </nav>
@@ -182,6 +183,33 @@
             <p>还没有本项目创建的警报。</p>
             <span>在上方输入价格即可创建。</span>
             <a class="empty-link" href="#prices">输入第一个价格</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="alertHistoryTitle">
+        <div class="panel-heading list-heading">
+          <div>
+            <h2 id="alertHistoryTitle">历史警报</h2>
+            <p id="alertHistorySummary" role="status">正在加载……</p>
+          </div>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="历史警报列表">
+          <table class="responsive-data-table">
+            <thead>
+              <tr>
+                <th scope="col">警报 ID</th>
+                <th scope="col">价格</th>
+                <th scope="col">方向</th>
+                <th scope="col">创建时间</th>
+                <th scope="col">后台删除时间</th>
+                <th scope="col" class="actions-column">操作</th>
+              </tr>
+            </thead>
+            <tbody id="alertHistoryBody"></tbody>
+          </table>
+          <div id="alertHistoryEmpty" class="empty-state" hidden>
+            <p>还没有保存的警报记录。</p>
           </div>
         </div>
       </section>

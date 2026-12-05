@@ -15,6 +15,7 @@ from app.browser_sync import BrowserBridge, router as browser_sync_router
 from app.config import Settings
 from app.errors import AppError
 from app.models import (
+    AlertHistoryItem,
     AlertItem,
     AlertSignalSettings,
     ClearSignalsResponse,
@@ -140,6 +141,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/alerts", response_model=list[AlertItem])
     async def list_alerts(request: Request) -> list[AlertItem]:
         return await request.app.state.alert_service.list_alerts()
+
+    @app.get("/api/alerts/history", response_model=list[AlertHistoryItem])
+    def list_alert_history(request: Request) -> list[AlertHistoryItem]:
+        return request.app.state.alert_service.list_alert_history()
 
     @app.post("/api/alerts", response_model=CreateAlertResponse)
     async def create_alert(data: CreateAlertRequest, request: Request) -> CreateAlertResponse:

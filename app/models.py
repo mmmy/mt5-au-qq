@@ -41,14 +41,10 @@ class CreateAlertRequest(BaseModel):
     request_id: UUID = Field(default_factory=uuid4)
 
 
-class AlertItem(BaseModel):
+class AlertParameters(BaseModel):
     alert_id: int
-    name: str
-    active: bool
     symbol: str
     resolution: str
-    create_time: str | None = None
-    last_fire_time: str | None = None
     prices: list[str] | None = None
     side: str | None = None
     valid_bars: int | None = None
@@ -57,6 +53,18 @@ class AlertItem(BaseModel):
     valid_hours: str | None = None
     email: bool | None = None
     signal_settings: AlertSignalSettings | None = None
+
+
+class AlertItem(AlertParameters):
+    name: str
+    active: bool
+    create_time: str | None = None
+    last_fire_time: str | None = None
+
+
+class AlertHistoryItem(AlertParameters):
+    create_time: str | None = None
+    deleted_at: str | None = None
 
 
 class CreateAlertResponse(BaseModel):

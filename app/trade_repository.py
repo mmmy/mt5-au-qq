@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.models import OrderItem, SignalItem
+from app.models import AlertHistoryItem, AlertItem, OrderItem, SignalItem
 
 
 TRADING_TIMEZONE = ZoneInfo("Asia/Shanghai")
@@ -66,6 +66,15 @@ class TradeRepository:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS tv_alert_deletions (
+                    alert_id INTEGER PRIMARY KEY,
+                    symbol TEXT NOT NULL,
+                    resolution TEXT NOT NULL,
+                    create_time TEXT,
+                    email INTEGER,
+                    deleted_at TEXT
+                );
+
                 CREATE TABLE IF NOT EXISTS runtime_settings (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL,
@@ -89,7 +98,7 @@ class TradeRepository:
             if "parent_signal_id" not in columns:
                 connection.execute("ALTER TABLE trade_signals ADD COLUMN parent_signal_id TEXT")
             alert_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tv_alert_configs)")}
-            for column in ("signal_settings_json", "valid_hours", "chart_snapshot_json"):
+            for column in ("signal_settings_json", "valid_hours", "chart_snapshot_json", "symbol"):
                 if column not in alert_columns:
                     connection.execute(f"ALTER TABLE tv_alert_configs ADD COLUMN {column} TEXT")
             if "email" not in alert_columns:
@@ -417,13 +426,16 @@ class TradeRepository:
         valid_hours: str | None = None,
         email: bool | None = None,
         chart_snapshot: dict[str, Any] | None = None,
+        symbol: str | None = None,
+        create_time: str | None = None,
     ) -> None:
         with self._connect() as connection:
             connection.execute(
                 """
                 INSERT INTO tv_alert_configs
-                    (alert_id, prices_json, side, valid_bars, start_time_ms, end_time_ms, resolution, created_at, signal_settings_json, valid_hours, email, chart_snapshot_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (alert_id, prices_json, side, valid_bars, start_time_ms, end_time_ms, resolution,
+                     created_at, signal_settings_json, valid_hours, email, chart_snapshot_json, symbol)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(alert_id) DO UPDATE SET
                     prices_json = excluded.prices_json,
                     side = excluded.side,
@@ -434,7 +446,8 @@ class TradeRepository:
                     signal_settings_json = COALESCE(excluded.signal_settings_json, tv_alert_configs.signal_settings_json),
                     valid_hours = COALESCE(excluded.valid_hours, tv_alert_configs.valid_hours),
                     email = COALESCE(excluded.email, tv_alert_configs.email),
-                    chart_snapshot_json = COALESCE(excluded.chart_snapshot_json, tv_alert_configs.chart_snapshot_json)
+                    chart_snapshot_json = COALESCE(excluded.chart_snapshot_json, tv_alert_configs.chart_snapshot_json),
+                    symbol = COALESCE(excluded.symbol, tv_alert_configs.symbol)
                 """,
                 (
                     alert_id,
@@ -444,11 +457,12 @@ class TradeRepository:
                     start_time_ms,
                     end_time_ms,
                     resolution,
-                    utc_now(),
+                    create_time or utc_now(),
                     json.dumps(signal_settings, ensure_ascii=False) if signal_settings is not None else None,
                     valid_hours,
                     int(email) if email is not None else None,
                     json.dumps(chart_snapshot, ensure_ascii=False) if chart_snapshot is not None else None,
+                    symbol,
                 ),
             )
 
@@ -461,20 +475,63 @@ class TradeRepository:
                 f"SELECT * FROM tv_alert_configs WHERE alert_id IN ({placeholders})",
                 alert_ids,
             ).fetchall()
-        result: dict[int, dict[str, Any]] = {}
-        for row in rows:
-            item = self._row_to_dict(row)
-            item["prices"] = json.loads(item.pop("prices_json"))
-            snapshot = item.pop("signal_settings_json")
-            item["signal_settings"] = json.loads(snapshot) if snapshot is not None else None
-            chart = item.pop("chart_snapshot_json")
-            item["chart_snapshot"] = json.loads(chart) if chart is not None else None
-            result[int(item["alert_id"])] = item
-        return result
+        return {row["alert_id"]: self._decode_alert_config(row) for row in rows}
 
-    def delete_alert_config(self, alert_id: int) -> None:
+    def list_alert_history(self) -> list[AlertHistoryItem]:
         with self._connect() as connection:
-            connection.execute("DELETE FROM tv_alert_configs WHERE alert_id = ?", (alert_id,))
+            rows = connection.execute(
+                """
+                SELECT history.alert_id, config.prices_json, config.side, config.valid_bars,
+                       config.start_time_ms, config.end_time_ms, config.valid_hours,
+                       config.signal_settings_json, config.chart_snapshot_json,
+                       COALESCE(NULLIF(config.symbol, ''), deletion.symbol) AS symbol,
+                       COALESCE(config.resolution, deletion.resolution) AS resolution,
+                       COALESCE(config.email, deletion.email) AS email,
+                       COALESCE(deletion.create_time, config.created_at) AS create_time,
+                       deletion.deleted_at
+                FROM (SELECT alert_id FROM tv_alert_configs UNION SELECT alert_id FROM tv_alert_deletions) AS history
+                LEFT JOIN tv_alert_configs AS config USING (alert_id)
+                LEFT JOIN tv_alert_deletions AS deletion USING (alert_id)
+                ORDER BY julianday(COALESCE(deletion.create_time, config.created_at)) DESC, history.alert_id DESC
+                """
+            ).fetchall()
+        history = []
+        for row in rows:
+            item = self._decode_alert_config(row)
+            chart_snapshot = item.pop("chart_snapshot")
+            item["symbol"] = item["symbol"] or (chart_snapshot or {}).get("symbol", "")
+            history.append(AlertHistoryItem.model_validate(item))
+        return history
+
+    def remember_alert_for_deletion(self, alert: AlertItem) -> None:
+        # Keep the last available metadata even if the remote result is interrupted.
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO tv_alert_deletions (alert_id, symbol, resolution, create_time, email)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(alert_id) DO NOTHING
+                """,
+                (alert.alert_id, alert.symbol, alert.resolution, alert.create_time, alert.email),
+            )
+
+    def mark_alert_deleted(self, alert_id: int) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE tv_alert_deletions SET deleted_at = ? WHERE alert_id = ? AND deleted_at IS NULL",
+                (utc_now(), alert_id),
+            )
+
+    def _decode_alert_config(self, row: sqlite3.Row) -> dict[str, Any]:
+        item = self._row_to_dict(row)
+        for column, field in (
+            ("prices_json", "prices"),
+            ("signal_settings_json", "signal_settings"),
+            ("chart_snapshot_json", "chart_snapshot"),
+        ):
+            value = item.pop(column)
+            item[field] = json.loads(value) if value is not None else None
+        return item
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_file, timeout=10)

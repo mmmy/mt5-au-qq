@@ -13,6 +13,9 @@ const elements = {
   emptyState: document.querySelector("#emptyState"),
   listSummary: document.querySelector("#listSummary"),
   loadingIndicator: document.querySelector("#loadingIndicator"),
+  alertHistoryBody: document.querySelector("#alertHistoryBody"),
+  alertHistorySummary: document.querySelector("#alertHistorySummary"),
+  alertHistoryEmpty: document.querySelector("#alertHistoryEmpty"),
   notice: document.querySelector("#notice"),
   webhookUrl: document.querySelector("#webhookUrl"),
   copyWebhookButton: document.querySelector("#copyWebhookButton"),
@@ -50,6 +53,7 @@ const createError = document.querySelector("#createAlertError");
 let signalSettings = null;
 let savingSignalSettings = false;
 let refreshingDashboard = false;
+let alertHistoryRequest = 0;
 let monitoring = false;
 let tradingClients = [];
 let alertFormSettings = { side: "自动", validHours: 24, email: true };
@@ -931,7 +935,7 @@ function renderAlertParameters(content, alert, { preview = false } = {}) {
     ? formatHours(alert.valid_bars * Number(alert.resolution) / 60) : null;
   for (const [name, value] of [
     ["警报 ID", alert.alert_id],
-    ["品种", alert.symbol],
+    ["品种", alert.symbol || null],
     ["价格", alert.prices?.join("、")],
     ["开仓方向", alert.side],
     ["邮件通知", typeof alert.email === "boolean" ? (alert.email ? "开启" : "关闭") : null],
@@ -994,6 +998,17 @@ function renderAlertParameters(content, alert, { preview = false } = {}) {
   }
 }
 
+function alertParametersButton(alert) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button button-secondary";
+  button.textContent = "查看参数";
+  button.setAttribute("aria-label", `查看警报 ${alert.alert_id} 创建时参数`);
+  button.setAttribute("aria-haspopup", "dialog");
+  button.addEventListener("click", () => openAlertParameters(alert));
+  return button;
+}
+
 function renderAlerts(alerts) {
   elements.tableBody.replaceChildren();
   elements.emptyState.hidden = alerts.length !== 0;
@@ -1027,18 +1042,12 @@ function renderAlerts(alerts) {
     const actionCell = document.createElement("td");
     const actions = document.createElement("div");
     actions.className = "alert-row-actions";
-    const parameterButton = document.createElement("button");
-    parameterButton.type = "button";
-    parameterButton.className = "button button-secondary";
-    parameterButton.textContent = "查看参数";
-    parameterButton.setAttribute("aria-label", `查看警报 ${alert.alert_id} 创建时参数`);
-    parameterButton.addEventListener("click", () => openAlertParameters(alert));
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "button button-danger";
     deleteButton.textContent = "删除";
     deleteButton.addEventListener("click", () => deleteAlert(alert, deleteButton));
-    actions.append(parameterButton);
+    actions.append(alertParametersButton(alert));
     if (window.BrowserSync) {
       const more = document.createElement("button");
       more.type = "button";
@@ -1079,7 +1088,46 @@ function renderAlerts(alerts) {
   }
 }
 
-async function loadAlerts({ quiet = false } = {}) {
+function renderAlertHistory(alerts) {
+  const table = elements.alertHistoryBody.closest("table");
+  const rows = document.createDocumentFragment();
+  for (const alert of alerts) {
+    const row = document.createElement("tr");
+    appendCell(row, alert.alert_id);
+    appendCell(row, alert.prices?.join("、") || "—");
+    appendCell(row, alert.side || "—");
+    appendCell(row, formatDate(alert.create_time));
+    appendCell(row, formatDate(alert.deleted_at));
+    const actionCell = appendCell(row, "");
+    const actions = document.createElement("div");
+    actions.className = "alert-row-actions";
+    actions.append(alertParametersButton(alert));
+    actionCell.append(actions);
+    labelTableRow(row, table);
+    rows.append(row);
+  }
+  elements.alertHistoryBody.replaceChildren(rows);
+  elements.alertHistoryEmpty.hidden = alerts.length !== 0;
+  elements.alertHistorySummary.textContent = `共 ${alerts.length} 条记录`;
+}
+
+async function loadAlertHistory() {
+  const request = ++alertHistoryRequest;
+  try {
+    const alerts = await apiRequest("/api/alerts/history");
+    if (request === alertHistoryRequest) renderAlertHistory(alerts);
+  } catch (error) {
+    if (request !== alertHistoryRequest) return;
+    elements.alertHistoryEmpty.hidden = true;
+    elements.alertHistorySummary.textContent = `历史警报读取失败，请刷新重试。${error.message}`;
+  }
+}
+
+async function loadAlerts(options) {
+  await Promise.all([loadCurrentAlerts(options), loadAlertHistory()]);
+}
+
+async function loadCurrentAlerts({ quiet = false } = {}) {
   elements.loadingIndicator.hidden = false;
   if (!quiet) {
     elements.listSummary.textContent = "正在从 TradingView 同步……";
@@ -1202,7 +1250,7 @@ async function deleteAlert(alert, button) {
   button.textContent = "删除中……";
   try {
     await apiRequest(`/api/alerts/${encodeURIComponent(alert.alert_id)}`, { method: "DELETE" });
-    showNotice("警报已删除");
+    showNotice("警报已删除，可在「历史警报」查看参数。");
     await loadAlerts({ quiet: true });
   } catch (error) {
     showNotice(error.message, "error");

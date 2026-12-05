@@ -10,7 +10,7 @@ from uuid import UUID
 from app.alert_template import SIGNAL_DISTANCE_INPUTS, AlertTemplateBuilder, decimal_to_string, parse_prices
 from app.errors import AlertNotFoundError, TemplateError, TradingViewError, ValidationError
 from app.chart_snapshot import chart_snapshot
-from app.models import AlertItem, AlertSignalSettings, CreateAlertResponse, DeleteAlertResponse
+from app.models import AlertHistoryItem, AlertItem, AlertSignalSettings, CreateAlertResponse, DeleteAlertResponse
 from app.trade_repository import TradeRepository
 from app.tradingview import TradingViewClient
 
@@ -62,6 +62,9 @@ class AlertService:
             project_alerts = [self._enrich_alert(item, configs.get(item.alert_id)) for item in project_alerts]
         project_alerts.sort(key=lambda item: item.create_time or "", reverse=True)
         return project_alerts
+
+    def list_alert_history(self) -> list[AlertHistoryItem]:
+        return self.repository.list_alert_history() if self.repository else []
 
     async def create_alert(
         self,
@@ -144,6 +147,8 @@ class AlertService:
                     valid_hours=requested_hours,
                     email=email,
                     chart_snapshot=chart_inputs_snapshot,
+                    symbol=created_alert.symbol,
+                    create_time=created_alert.create_time,
                 )
 
             return CreateAlertResponse(created=True, prices=price_strings, alert=created_alert)
@@ -164,11 +169,14 @@ class AlertService:
     async def delete_alert(self, alert_id: int) -> DeleteAlertResponse:
         async with self._mutation_lock:
             alerts = await self.list_alerts()
-            if not any(item.alert_id == alert_id for item in alerts):
+            alert = next((item for item in alerts if item.alert_id == alert_id), None)
+            if alert is None:
                 raise AlertNotFoundError()
+            if self.repository:
+                self.repository.remember_alert_for_deletion(alert)
             await self.client.delete_alerts([alert_id])
             if self.repository:
-                self.repository.delete_alert_config(alert_id)
+                self.repository.mark_alert_deleted(alert_id)
         return DeleteAlertResponse(deleted=True, alert_id=alert_id)
 
     async def _find_by_name(self, name: str) -> AlertItem | None:
