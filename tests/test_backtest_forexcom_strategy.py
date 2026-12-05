@@ -77,6 +77,20 @@ def test_hour_confluence_uses_pattern_price_and_previous_h4(side, level, expecte
     assert not result.entry
 
 
+@pytest.mark.parametrize(("bottom_30m", "bottom_1h", "expected"), [
+    (True, False, "30m形态+2m跌穿支撑后底分型"),
+    (False, True, ""),
+])
+def test_long_cross_fractal_uses_the_closed_thirty_minute_pattern(bottom_30m, bottom_1h, expected):
+    no_pattern = (False,) * 5
+    higher = [(False, no_pattern), (True, (bottom_30m, *no_pattern[1:])),
+              (False, (bottom_1h, *no_pattern[1:]))]
+    state = SignalState(last_cross_fractal=2)
+    signal = signal_at(20, bar(28), 1, Level(100), no_pattern, (float("inf"), ""),
+                       higher, None, None, state, P)
+    assert signal.raw == expected
+
+
 def test_long_confluence_uses_the_lower_of_thirty_minute_pinbar_and_hourly_fractal():
     series = {
         2: Series([bar(58, 103, 105.2, 100.5, 105)]),

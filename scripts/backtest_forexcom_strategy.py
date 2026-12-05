@@ -267,8 +267,7 @@ def signal_at(index, bar, side, level, flags, five, higher, confluence_extreme, 
     if five_cross_age < 5 and index - state.last_five_signal <= 3 and two_message and level.touches(bar, p.price_delta):
         raw = f"{state.last_five_message}+{two_message}"
     elif close30:
-        # Pine's long branch deliberately reads the unshifted H1 fractal here.
-        three_bar_shape = (shapes60[0] if side == 1 else shapes30[0]) or shapes30[3] or shapes30[4]
+        three_bar_shape = shapes30[0] or shapes30[3] or shapes30[4]
         one_bar_shape = shapes30[1] or shapes30[2]
         age = index - state.last_cross_fractal
         if (three_bar_shape and age < 36) or (one_bar_shape and age < 6):
@@ -427,21 +426,11 @@ def signal_bars(series: dict[int, Series], p: Parameters, *, live_from: int | No
     shape_cache = {minutes: [[shape_flags_and_extreme(series[minutes].bars, i, side, p)
                               for i in range(len(series[minutes].bars))] for side in (1, -1)]
                    for minutes in (15, 30, 60)}
-    hour_so_far = None
     for index, bar in enumerate(two.bars):
         use_live = live_from is not None and bar.end > live_from
         current_levels = level_state.update(bar)
         five_index = series[5].at(bar.end - 1 if use_live else bar.start, offset=1)
         h4_index = h4.at(bar.start, offset=1)
-        hour = series[60]
-        hour_index = hour.at(bar.start)
-        if live_from is not None and hour_index >= 0:
-            opened = hour.bars[hour_index]
-            if hour_so_far is None or hour_so_far.start != opened.start:
-                hour_so_far = Bar(opened.start, opened.end, bar.open, bar.high, bar.low, bar.close)
-            else:
-                hour_so_far = Bar(opened.start, opened.end, hour_so_far.open,
-                                  max(hour_so_far.high, bar.high), min(hour_so_far.low, bar.low), bar.close)
         signals = []
         for offset, side in enumerate((1, -1)):
             higher = []
@@ -456,10 +445,6 @@ def signal_bars(series: dict[int, Series], p: Parameters, *, live_from: int | No
                 flags, pattern_extreme = shape_cache[minutes][offset][higher_index]
                 if minutes in (30, 60) and confirmed:
                     confirmed_pattern_extremes.append(pattern_extreme)
-                if use_live and minutes == 60 and not confirmed:
-                    # The 30m branch of Pine can inspect the still open hourly candle.
-                    history = current.bars[max(0, higher_index - 3):higher_index] + [hour_so_far]
-                    flags = shape_flags(history, len(history) - 1, side, p)
                 higher.append((confirmed, flags))
             confluence_extreme = min(confirmed_pattern_extremes) if len(confirmed_pattern_extremes) == 2 else None
             signals.append(signal_at(
