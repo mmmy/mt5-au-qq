@@ -453,10 +453,12 @@ var gzpriceLong = 0.0
 var gzpriceShort = 0.0
 bs_long_gz_30_1h = ta.barssince(long_gz_30_1h)
 bs_short_gz_30_1h = ta.barssince(short_gz_30_1h)
+lastLongGzLow = ta.valuewhen(long_gz_30_1h, low, 0)
+lastShortGzHigh = ta.valuewhen(short_gz_30_1h, high, 0)
 
 // 上一根已收盘4小时K线至少2/3实体在当前有效看多价格上方，不要求确认晚于共振。
-longSignalGz = barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and low[bs_long_gz_30_1h] < longPrice
-shortSignalGz = barstate.isconfirmed and shortSideOn and shortPrice > 0 and bs_short_gz_30_1h <= 8 * 60 / 2 and priceFilterShort4h_1 <= shortPrice and high[bs_short_gz_30_1h] > shortPrice
+longSignalGz = barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and lastLongGzLow < longPrice
+shortSignalGz = barstate.isconfirmed and shortSideOn and shortPrice > 0 and bs_short_gz_30_1h <= 8 * 60 / 2 and priceFilterShort4h_1 <= shortPrice and lastShortGzHigh > shortPrice
 
 fractalBottomSignal = enableFractal and fractalBottom
 fractalTopSignal = enableFractal and fractalTop
