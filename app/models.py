@@ -63,6 +63,7 @@ class AlertItem(AlertParameters):
 
 
 class AlertHistoryItem(AlertParameters):
+    active: bool | None = None
     create_time: str | None = None
     deleted_at: str | None = None
 

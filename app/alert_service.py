@@ -59,12 +59,24 @@ class AlertService:
         project_alerts = [self._to_alert_item(item) for item in alerts if self._is_project_alert(item)]
         if self.repository:
             configs = self.repository.get_alert_configs([item.alert_id for item in project_alerts])
+            self.repository.remember_alerts([item for item in project_alerts if item.alert_id not in configs])
             project_alerts = [self._enrich_alert(item, configs.get(item.alert_id)) for item in project_alerts]
         project_alerts.sort(key=lambda item: item.create_time or "", reverse=True)
         return project_alerts
 
-    def list_alert_history(self) -> list[AlertHistoryItem]:
-        return self.repository.list_alert_history() if self.repository else []
+    async def list_alert_history(self) -> list[AlertHistoryItem]:
+        try:
+            current_alerts = await self.list_alerts()
+        except TradingViewError:
+            current_alerts = []
+        if self.repository is None:
+            return [AlertHistoryItem.model_validate(alert, from_attributes=True) for alert in current_alerts]
+
+        current_status = {alert.alert_id: alert.active for alert in current_alerts}
+        return [
+            alert.model_copy(update={"active": False if alert.deleted_at else current_status.get(alert.alert_id)})
+            for alert in self.repository.list_alert_history()
+        ]
 
     async def create_alert(
         self,
@@ -173,7 +185,7 @@ class AlertService:
             if alert is None:
                 raise AlertNotFoundError()
             if self.repository:
-                self.repository.remember_alert_for_deletion(alert)
+                self.repository.remember_alerts([alert])
             await self.client.delete_alerts([alert_id])
             if self.repository:
                 self.repository.mark_alert_deleted(alert_id)

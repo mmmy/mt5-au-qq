@@ -143,8 +143,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await request.app.state.alert_service.list_alerts()
 
     @app.get("/api/alerts/history", response_model=list[AlertHistoryItem])
-    def list_alert_history(request: Request) -> list[AlertHistoryItem]:
-        return request.app.state.alert_service.list_alert_history()
+    async def list_alert_history(request: Request) -> list[AlertHistoryItem]:
+        return await request.app.state.alert_service.list_alert_history()
 
     @app.post("/api/alerts", response_model=CreateAlertResponse)
     async def create_alert(data: CreateAlertRequest, request: Request) -> CreateAlertResponse:

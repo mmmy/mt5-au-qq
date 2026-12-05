@@ -446,7 +446,7 @@ h2 {
 .alert-history-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .alert-history-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 20px; }
 .alert-history-feedback p { margin: 0; overflow-wrap: anywhere; }
-.alert-history-prices { white-space: normal; overflow-wrap: anywhere; }
+.alert-history-prices, .alert-history-date { white-space: normal; overflow-wrap: anywhere; }
 
 .action-button {
   border-color: var(--border);

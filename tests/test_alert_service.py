@@ -152,10 +152,36 @@ def test_delete_project_alert_without_local_snapshot(tmp_path: Path) -> None:
 
     assert result.deleted is True
     assert client.deleted_ids == [[12]]
-    archived, = service.list_alert_history()
+    archived, = asyncio.run(service.list_alert_history())
     assert archived.alert_id == 12 and archived.symbol == "FX:XAUUSD" and archived.email is False
     assert archived.create_time == "2026-08-23T10:00:00Z" and archived.deleted_at is not None
     assert archived.prices is None and archived.signal_settings is None
+    assert archived.active is False
+
+
+def test_alert_history_records_current_alerts_without_local_snapshot(tmp_path: Path) -> None:
+    database = tmp_path / "trading.db"
+    repository = TradeRepository(database)
+    repository.initialize()
+    client = FakeTradingViewClient([
+        {"alert_id": 12, "name": PREFIX + "running", "active": True, "symbol": "FX:XAUUSD",
+         "resolution": "2", "create_time": "2026-08-23T10:00:00Z"},
+        {"alert_id": 13, "name": PREFIX + "stopped", "active": False},
+        {"alert_id": 14, "name": "OTHER", "active": True},
+    ])
+    service = build_service(client, repository)
+
+    current = {alert.alert_id: alert for alert in asyncio.run(service.list_alert_history())}
+    assert set(current) == {12, 13}
+    assert current[12].active is True and current[12].deleted_at is None
+    assert current[13].active is False
+
+    client.alerts = []
+    restarted = build_service(client, TradeRepository(database))
+    saved = {alert.alert_id: alert for alert in asyncio.run(restarted.list_alert_history())}
+    assert set(saved) == {12, 13}
+    assert all(alert.active is None and alert.deleted_at is None for alert in saved.values())
+    assert saved[12].create_time == current[12].create_time
 
 
 def test_alert_history_api_keeps_times_and_snapshot_after_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,6 +212,7 @@ def test_alert_history_api_keeps_times_and_snapshot_after_delete(tmp_path: Path,
     tradingview.alerts = [created]
     history, = client.get("/api/alerts/history").json()
     assert history["create_time"] == created["create_time"] and history["deleted_at"] is None
+    assert history["active"] is True
 
     async def fail_delete(_alert_ids: list[int]) -> None:
         raise TradingViewError("模拟删除失败")
@@ -199,10 +226,15 @@ def test_alert_history_api_keeps_times_and_snapshot_after_delete(tmp_path: Path,
     assert client.get("/api/alerts").json() == []
     restarted = TradeRepository(database)
     restarted.initialize()
-    app.state.alert_service = AlertService(None, builder, name_prefix=PREFIX, repository=restarted)
+
+    async def fail_list() -> list[dict]:
+        raise TradingViewError("模拟同步失败")
+
+    monkeypatch.setattr(tradingview, "list_alerts", fail_list)
+    app.state.alert_service = AlertService(tradingview, builder, name_prefix=PREFIX, repository=restarted)
     archived, = client.get("/api/alerts/history").json()
     assert datetime.fromisoformat(archived["deleted_at"]) >= datetime.fromisoformat(archived["create_time"])
-    assert archived == {**history, "deleted_at": archived["deleted_at"]}
+    assert archived == {**history, "active": False, "deleted_at": archived["deleted_at"]}
     for field in ("prices", "side", "email", "valid_hours", "signal_settings", "start_time_ms", "end_time_ms"):
         assert archived[field] == created[field]
 

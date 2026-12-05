@@ -1013,6 +1013,13 @@ function alertParametersButton(alert) {
   return button;
 }
 
+function appendAlertStatus(row, text, active) {
+  const status = document.createElement("span");
+  status.className = active ? "status active" : "status";
+  status.textContent = text;
+  appendCell(row, "").append(status);
+}
+
 function renderAlerts(alerts) {
   elements.tableBody.replaceChildren();
   elements.emptyState.hidden = alerts.length !== 0;
@@ -1021,12 +1028,7 @@ function renderAlerts(alerts) {
   for (const alert of alerts) {
     const row = document.createElement("tr");
 
-    const statusCell = document.createElement("td");
-    const status = document.createElement("span");
-    status.className = alert.active ? "status active" : "status";
-    status.textContent = alert.active ? "运行中" : "已停用";
-    statusCell.append(status);
-    row.append(statusCell);
+    appendAlertStatus(row, alert.active ? "运行中" : "已停用", alert.active);
 
     const nameCell = appendCell(row, alert.name, "name-cell");
     nameCell.title = alert.name;
@@ -1097,11 +1099,15 @@ function renderAlertHistory(alerts) {
   const rows = document.createDocumentFragment();
   for (const alert of alerts) {
     const row = document.createElement("tr");
+    const active = !alert.deleted_at && alert.active === true;
+    const status = alert.deleted_at ? "已删除"
+      : active ? "正在运行" : alert.active === false ? "已停用" : "未确认";
+    appendAlertStatus(row, status, active);
     appendCell(row, alert.alert_id);
     appendCell(row, alert.prices?.join("、") || "—", "alert-history-prices");
     appendCell(row, alert.side || "—");
-    appendCell(row, formatDate(alert.create_time));
-    appendCell(row, formatDate(alert.deleted_at));
+    appendCell(row, formatDate(alert.create_time), "alert-history-date");
+    appendCell(row, formatDate(alert.deleted_at), "alert-history-date");
     const actionCell = appendCell(row, "");
     const actions = document.createElement("div");
     actions.className = "alert-row-actions";

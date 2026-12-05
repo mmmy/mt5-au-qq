@@ -503,16 +503,18 @@ class TradeRepository:
             history.append(AlertHistoryItem.model_validate(item))
         return history
 
-    def remember_alert_for_deletion(self, alert: AlertItem) -> None:
-        # Keep the last available metadata even if the remote result is interrupted.
+    def remember_alerts(self, alerts: list[AlertItem]) -> None:
+        if not alerts:
+            return
+        # The same metadata row retains the deletion time once TradingView confirms it.
         with self._connect() as connection:
-            connection.execute(
+            connection.executemany(
                 """
                 INSERT INTO tv_alert_deletions (alert_id, symbol, resolution, create_time, email)
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(alert_id) DO NOTHING
                 """,
-                (alert.alert_id, alert.symbol, alert.resolution, alert.create_time, alert.email),
+                [(alert.alert_id, alert.symbol, alert.resolution, alert.create_time, alert.email) for alert in alerts],
             )
 
     def mark_alert_deleted(self, alert_id: int) -> None:
