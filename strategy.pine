@@ -417,7 +417,7 @@ isClose_15 = time_close == time_close_15
 isClose_30 = time_close == time_close_30
 isClose_1h = time_close == time_close_1h
 
-long30_3k = fractalBottom_1h or bullishInsideBar_30m or tumoLong_30m
+long30_3k = fractalBottom_30m or bullishInsideBar_30m or tumoLong_30m
 long30_1k = pinbarUp_30m or pinbarMore_30m
 short30_3k = fractalTop_30m or bearishInsideBar_30m or tumoShort_30m
 short30_1k = pinbarDown_30m or pinbarMore_30m
