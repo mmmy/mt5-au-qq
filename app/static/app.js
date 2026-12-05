@@ -13,6 +13,10 @@ const elements = {
   emptyState: document.querySelector("#emptyState"),
   listSummary: document.querySelector("#listSummary"),
   loadingIndicator: document.querySelector("#loadingIndicator"),
+  alertHistoryDialog: document.querySelector("#alertHistoryDialog"),
+  openAlertHistoryButton: document.querySelector("#openAlertHistoryButton"),
+  retryAlertHistoryButton: document.querySelector("#retryAlertHistoryButton"),
+  alertHistoryTable: document.querySelector("#alertHistoryTable"),
   alertHistoryBody: document.querySelector("#alertHistoryBody"),
   alertHistorySummary: document.querySelector("#alertHistorySummary"),
   alertHistoryEmpty: document.querySelector("#alertHistoryEmpty"),
@@ -1094,7 +1098,7 @@ function renderAlertHistory(alerts) {
   for (const alert of alerts) {
     const row = document.createElement("tr");
     appendCell(row, alert.alert_id);
-    appendCell(row, alert.prices?.join("、") || "—");
+    appendCell(row, alert.prices?.join("、") || "—", "alert-history-prices");
     appendCell(row, alert.side || "—");
     appendCell(row, formatDate(alert.create_time));
     appendCell(row, formatDate(alert.deleted_at));
@@ -1107,27 +1111,38 @@ function renderAlertHistory(alerts) {
     rows.append(row);
   }
   elements.alertHistoryBody.replaceChildren(rows);
+  elements.alertHistoryTable.hidden = alerts.length === 0;
   elements.alertHistoryEmpty.hidden = alerts.length !== 0;
   elements.alertHistorySummary.textContent = `共 ${alerts.length} 条记录`;
 }
 
+function openAlertHistory() {
+  if (elements.alertHistoryDialog.open) return;
+  elements.alertHistoryDialog.showModal();
+  loadAlertHistory();
+}
+
+function openLinkedAlertHistory() {
+  if (window.location.hash === "#alertHistoryTitle") openAlertHistory();
+}
+
 async function loadAlertHistory() {
   const request = ++alertHistoryRequest;
+  elements.alertHistoryTable.hidden = true;
+  elements.alertHistoryEmpty.hidden = true;
+  elements.retryAlertHistoryButton.hidden = true;
+  elements.alertHistorySummary.textContent = "正在读取历史警报……";
   try {
     const alerts = await apiRequest("/api/alerts/history");
-    if (request === alertHistoryRequest) renderAlertHistory(alerts);
+    if (request === alertHistoryRequest && elements.alertHistoryDialog.open) renderAlertHistory(alerts);
   } catch (error) {
-    if (request !== alertHistoryRequest) return;
-    elements.alertHistoryEmpty.hidden = true;
-    elements.alertHistorySummary.textContent = `历史警报读取失败，请刷新重试。${error.message}`;
+    if (request !== alertHistoryRequest || !elements.alertHistoryDialog.open) return;
+    elements.alertHistorySummary.textContent = `历史警报读取失败。${error.message}`;
+    elements.retryAlertHistoryButton.hidden = false;
   }
 }
 
-async function loadAlerts(options) {
-  await Promise.all([loadCurrentAlerts(options), loadAlertHistory()]);
-}
-
-async function loadCurrentAlerts({ quiet = false } = {}) {
+async function loadAlerts({ quiet = false } = {}) {
   elements.loadingIndicator.hidden = false;
   if (!quiet) {
     elements.listSummary.textContent = "正在从 TradingView 同步……";
@@ -1374,6 +1389,12 @@ elements.copyWebhookMessageButton.addEventListener("click", async () => {
   }
 });
 elements.clearSignalsButton.addEventListener("click", clearSignals);
+elements.openAlertHistoryButton.addEventListener("click", openAlertHistory);
+elements.retryAlertHistoryButton.addEventListener("click", loadAlertHistory);
+elements.alertHistoryDialog.addEventListener("click", (event) => {
+  if (event.target === elements.alertHistoryDialog) elements.alertHistoryDialog.close();
+});
+window.addEventListener("hashchange", openLinkedAlertHistory);
 const alertParametersDialog = document.getElementById("alertParametersDialog");
 for (const button of document.querySelectorAll("[data-close-alert-parameters]")) {
   button.addEventListener("click", () => alertParametersDialog.close());
@@ -1393,6 +1414,7 @@ signalDialog.addEventListener("click", (event) => {
   if (event.target === signalDialog && !savingSignalSettings) signalDialog.close();
 });
 refreshDashboard();
+openLinkedAlertHistory();
 setInterval(async () => {
   updateAlertEndTime();
   if (document.hidden || refreshingDashboard || monitoring || editingClientVolume() || signalDialog.open ||

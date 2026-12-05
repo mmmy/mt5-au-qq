@@ -440,6 +440,14 @@ h2 {
 }
 .dialog-feedback { margin: 0; padding: 12px 20px; font-size: 14px; line-height: 1.6; flex-shrink: 0; }
 
+.alert-history-dialog { width: min(900px, calc(100vw - 32px)); }
+.alert-history-dialog .detail-dialog-header { flex-shrink: 0; }
+.alert-history-dialog th, .alert-history-dialog td { padding-inline: 12px; }
+.alert-history-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.alert-history-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 20px; }
+.alert-history-feedback p { margin: 0; overflow-wrap: anywhere; }
+.alert-history-prices { white-space: normal; overflow-wrap: anywhere; }
+
 .action-button {
   border-color: var(--border);
   background: var(--panel-soft);
