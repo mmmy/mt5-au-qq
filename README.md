@@ -307,6 +307,25 @@ python scripts/sync_forexcom_xauusd.py --watch
 
 多终端环境可用 `--terminal` 指定 FOREX.com 的 `terminal64.exe`。用 `--symbol` 指定终端里的实际品种名，用 `--minutes` 切换周期。历史覆盖取决于券商及 MT5 的 [图表最大 K 线数](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py)。
 
+## 用服务器警报参数回放黄金策略
+
+从警报创建时保存的 `chart_snapshot_json` 取得策略输入。命令接受快照本身，也接受带有 `chart_snapshot` 字段的警报 JSON。回放以本仓库的 `strategy.pine` 为逻辑依据，行情使用同一 FOREX.com MT5 服务器下载的原生 2、5、15、30 分钟及 1、4 小时 CSV。各周期需要覆盖警报时间窗口并预留指标预热数据。
+
+```powershell
+python -X utf8 scripts/backtest_forexcom_strategy.py --snapshot data/backtests/alert-6175243561.json --output data/backtests/6175243561
+```
+
+`summary.json` 保存参数和结果，`signals.csv` 逐根记录价格线、信号及待触发价，`trades.csv` 保存模拟成交。有效期结束后继续处理已有仓位。成交采用历史收盘计算和下一根开盘成交规则，结果以未扣交易成本的价格点计算。5 分钟嵌套请求按已收盘 K 线计算。原 Pine 的部分高周期请求保留 `lookahead_on`，历史信号可能使用实时尚不可知的高周期收盘值。FOREX.com MT5 历史 K 线、TradingView 的实时逐笔更新和线上 Pine 发布版本都会影响逐笔一致性。 [TradingView 策略成交模型](https://www.tradingview.com/pine-script-docs/concepts/strategies/) [多周期请求](https://www.tradingview.com/pine-script-docs/concepts/other-timeframes-and-data/)
+
+要在同一警报窗口内按报价顺序验证触发和成交，可以从已登录的 FOREX.com MT5 终端拉取逐笔报价。下载窗口覆盖开仓有效期，并保留期满后的报价以供模拟平仓。以警报 `6175243561` 为例。
+
+```powershell
+python -m scripts.sync_forexcom_xauusd_ticks --terminal 'C:/Program Files/MT5 by FOREX.com Terminal/terminal64.exe' --start 2026-11-29T23:00:00Z --end 2026-12-01T04:00:00Z --output data/backtests/forexcom-xauusd-6175243561-ticks.csv.gz
+python -X utf8 -m scripts.backtest_forexcom_ticks --snapshot data/backtests/alert-6175243561.json --ticks data/backtests/forexcom-xauusd-6175243561-ticks.csv.gz --output data/backtests/6175243561-tick
+```
+
+逐笔回放先核对 Bid 报价重建的 OHLC，再按报价顺序模拟触发和下一笔成交。报告中的 `historical_signals` 沿用历史 K 线信号，`realtime_signals` 在 2 分钟收盘时按当时可见的 5 分钟和 1 小时数据确认信号。两种模式都用 Bid 计算模拟价差。用该结果比较历史与实时计算时，仍需考虑线上行情流、精确收盘时序和发布源码是否一致。
+
 ## 测试
 
 测试不会请求 TradingView，也不会创建或删除真实警报：
