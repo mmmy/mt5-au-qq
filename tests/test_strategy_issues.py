@@ -37,19 +37,20 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(tmp_path: Path) ->
 
     body = {
         "category": resonance, "price": "4620.125", "alert_id": 11,
-        "occurred_at": "2026-08-23T23:58:00+08:00", "description": "预期有信号\n实际没有",
+        "occurred_at": "2026-08-23T23:58:42+08:00", "description": "预期有信号\n实际没有",
         "request_id": str(uuid4()),
     }
     first = client.post("/api/strategy-issues", json=body)
     assert first.status_code == 201
     saved = first.json()
     assert saved["price"] == "4620.125" and saved["alert_id"] == 11
+    assert saved["description"] == body["description"]
     assert datetime.fromisoformat(saved["occurred_at"]) == datetime(2026, 8, 23, 15, 58, tzinfo=timezone.utc)
     assert datetime.fromisoformat(saved["created_at"]).utcoffset() == timezone.utc.utcoffset(None)
     assert client.post("/api/strategy-issues", json=body).json() == saved
 
     second = client.post("/api/strategy-issues", json=dict(
-        body, category=fractal, occurred_at="2026-08-23T23:59:00+08:00", request_id=str(uuid4()),
+        body, category=fractal, occurred_at="2026-08-23T23:58:59+08:00", request_id=str(uuid4()),
     ))
     assert second.status_code == 201 and second.json()["category"] == fractal
 
@@ -70,12 +71,11 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(tmp_path: Path) ->
     app.state.trading_service = SimpleNamespace(repository=restarted)
     assert client.get("/api/strategy-issues").json() == [independent.json(), second.json(), saved]
     params = {
-        "category": resonance, "price": "4620.125", "occurred_from": "2026-08-23T00:00:00+08:00",
-        "occurred_before": "2026-08-24T00:00:00+08:00",
+        "category": resonance, "price": "4620.125", "occurred_at": "2026-08-23T15:58:00Z",
     }
     assert client.get("/api/strategy-issues", params=params).json() == [saved]
     assert client.get("/api/strategy-issues", params={**params, "category": fractal}).json() == [second.json()]
     for wrong_filter in ({"category": "突破"}, {"price": "4600"}):
         assert client.get("/api/strategy-issues", params={**params, **wrong_filter}).json() == []
-    date_filters = {key: value for key, value in params.items() if key.startswith("occurred_")}
-    assert client.get("/api/strategy-issues", params=date_filters).json() == [second.json(), saved]
+    assert client.get("/api/strategy-issues", params={"occurred_at": "2026-08-23T23:58:30+08:00"}).json() == [second.json(), saved]
+    assert client.get("/api/strategy-issues", params={"occurred_at": "2026-08-23T23:59:00+08:00"}).json() == []

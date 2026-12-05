@@ -344,8 +344,7 @@
               <label>水平价
                 <select id="strategyIssueFilterPrice"><option value="">全部水平价</option></select>
               </label>
-              <label>开始日期 <input id="strategyIssueFilterStart" type="date"></label>
-              <label>结束日期 <input id="strategyIssueFilterEnd" type="date"></label>
+              <label class="strategy-issue-filter-time">发生时间 <input id="strategyIssueFilterTime" type="datetime-local" step="60"></label>
               <div class="strategy-issue-actions">
                 <button class="button button-secondary" type="submit">查询</button>
                 <button id="newStrategyIssueButton" class="button button-primary" type="button">新增记录</button>
@@ -384,14 +383,14 @@
                 <label>水平价
                   <select id="strategyIssuePrice" required disabled><option value="">请选择水平价</option></select>
                 </label>
-                <label>问题发生时间 <input id="strategyIssueOccurredAt" type="datetime-local" required></label>
+                <label>问题发生时间 <input id="strategyIssueOccurredAt" type="datetime-local" step="60" required></label>
                 <label class="strategy-issue-description">问题说明
-                  <textarea id="strategyIssueDescription" rows="4" maxlength="2000" placeholder="预期表现和实际表现" required></textarea>
+                  <textarea id="strategyIssueDescription" rows="4" maxlength="2000" placeholder="描述预期表现和实际发生的问题" required></textarea>
                 </label>
               </div>
               <p id="strategyIssueSaveError" class="form-help bad" role="alert" hidden></p>
               <div class="strategy-issue-actions">
-                <button id="backToStrategyIssueQuery" class="button button-secondary" type="button">返回查询</button>
+                <button id="showStrategyIssueQueryButton" class="button button-secondary" type="button">查询记录</button>
                 <button id="saveStrategyIssue" class="button button-primary" type="submit" disabled>保存记录</button>
               </div>
             </fieldset>
