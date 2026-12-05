@@ -32,6 +32,9 @@ const elements = {
   signalEmptyState: document.querySelector("#signalEmptyState"),
   signalSummary: document.querySelector("#signalSummary"),
   clearSignalsButton: document.querySelector("#clearSignalsButton"),
+  signalPayloadDialog: document.querySelector("#signalPayloadDialog"),
+  signalPayloadStatus: document.querySelector("#signalPayloadStatus"),
+  signalPayloadText: document.querySelector("#signalPayloadText"),
   statisticsStart: document.querySelector("#statisticsStart"),
   statisticsEnd: document.querySelector("#statisticsEnd"),
   statisticsAccount: document.querySelector("#statisticsAccount"),
@@ -867,9 +870,37 @@ async function loadTradingStatus() {
   }
 }
 
+let signalPayloadRequest = 0;
+
+async function openSignalPayload(signalId) {
+  const { signalPayloadDialog: dialog, signalPayloadStatus: status, signalPayloadText: field } = elements;
+  const request = ++signalPayloadRequest;
+  status.textContent = "正在读取信号数据……";
+  field.value = "";
+  field.hidden = true;
+  dialog.showModal();
+  try {
+    const { payload_json } = await apiRequest(`/api/trade-signals/${encodeURIComponent(signalId)}/payload`);
+    if (request !== signalPayloadRequest || !dialog.open) return;
+    try {
+      field.value = JSON.stringify(JSON.parse(payload_json), null, 2);
+    } catch (_error) {
+      field.value = payload_json;
+    }
+    field.hidden = false;
+    field.scrollTop = 0;
+    status.textContent = "";
+  } catch (error) {
+    if (request === signalPayloadRequest && dialog.open) {
+      status.textContent = `读取信号数据失败。${error.message}`;
+    }
+  }
+}
+
 async function loadSignals() {
   try {
     const signals = await apiRequest("/api/trade-signals?limit=50");
+    if (elements.signalPayloadDialog.open) return;
     elements.signalTableBody.replaceChildren();
     elements.signalEmptyState.hidden = signals.length !== 0;
     elements.signalSummary.textContent = `最近 ${signals.length} 条记录`;
@@ -892,6 +923,17 @@ async function loadSignals() {
         : signal.error || "—";
       const resultCell = appendCell(row, result, "name-cell");
       resultCell.title = result;
+      const isTradingView = signal.source === "tradingview";
+      const payloadCell = appendCell(row, isTradingView ? "" : "—");
+      if (isTradingView) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "button button-secondary signal-payload-button";
+        button.textContent = "查看 JSON";
+        button.setAttribute("aria-haspopup", "dialog");
+        button.addEventListener("click", () => openSignalPayload(signal.signal_id));
+        payloadCell.append(button);
+      }
       labelTableRow(row, elements.signalTableBody.closest("table"));
       elements.signalTableBody.append(row);
     }
@@ -1395,6 +1437,9 @@ elements.copyWebhookMessageButton.addEventListener("click", async () => {
   }
 });
 elements.clearSignalsButton.addEventListener("click", clearSignals);
+elements.signalPayloadDialog.addEventListener("click", (event) => {
+  if (event.target === elements.signalPayloadDialog) elements.signalPayloadDialog.close();
+});
 elements.openAlertHistoryButton.addEventListener("click", openAlertHistory);
 elements.retryAlertHistoryButton.addEventListener("click", loadAlertHistory);
 elements.alertHistoryDialog.addEventListener("click", (event) => {

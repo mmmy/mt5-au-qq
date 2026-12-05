@@ -240,6 +240,7 @@
                 <th>品种</th>
                 <th>触发价格</th>
                 <th>结果</th>
+                <th scope="col">信号数据</th>
               </tr>
             </thead>
             <tbody id="signalTableBody"></tbody>
@@ -333,6 +334,19 @@
           <button class="button button-secondary" type="button" data-close-webhook-dialog>关闭</button>
           <button id="copyWebhookMessageButton" disabled class="button button-primary" type="button">复制 JSON</button>
         </footer>
+      </div>
+    </dialog>
+
+    <dialog id="signalPayloadDialog" class="detail-dialog" aria-labelledby="signalPayloadTitle">
+      <div class="detail-dialog-content">
+        <header class="detail-dialog-header">
+          <h2 id="signalPayloadTitle">TradingView 信号 JSON</h2>
+        </header>
+        <p id="signalPayloadStatus" class="dialog-feedback" role="status"></p>
+        <textarea id="signalPayloadText" rows="17" readonly spellcheck="false" aria-label="已入库的信号 JSON" hidden></textarea>
+        <form method="dialog" class="detail-dialog-footer">
+          <button class="button button-secondary" type="submit" autofocus>关闭</button>
+        </form>
       </div>
     </dialog>
 

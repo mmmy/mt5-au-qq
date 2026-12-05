@@ -4,6 +4,7 @@ No real terminal connection or TradingView request is made by these tests.
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -144,6 +145,24 @@ def post_and_wait(client, payload, action, status="success"):
             return signal
         time.sleep(0.01)
     pytest.fail("Webhook worker did not finish")
+
+
+def test_tradingview_signal_payload_is_available_for_visible_records(webhook_app):
+    client, _terminal = webhook_app
+    payload = tv_payload(alertMessage="5m底分型+2底分型")
+    signal = post_and_wait(client, payload, "open_long")
+    signal_id = signal["signal_id"]
+    path = f"/api/trade-signals/{signal_id}/payload"
+
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert json.loads(response.json()["payload_json"]) == payload
+    assert "payload_json" not in signal
+    assert client.get(f"/api/trade-signals/{signal_id}:A/payload").status_code == 404
+
+    assert client.post("/api/trade-signals/clear").json() == {"cleared": 1}
+    assert client.get(path).status_code == 404
 
 
 @pytest.mark.parametrize("direction,position_type,stop_id", [("long", 0, "long-stop"), ("short", 1, "short-stop")])

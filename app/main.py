@@ -227,6 +227,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def trade_signals(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> list[SignalItem]:
         return request.app.state.trading_service.repository.list_signals(limit)
 
+    @app.get("/api/trade-signals/{signal_id}/payload")
+    async def trade_signal_payload(signal_id: str, request: Request) -> dict[str, str]:
+        signal = request.app.state.trading_service.repository.get_signal(signal_id)
+        if (
+            signal is None
+            or signal["source"] != "tradingview"
+            or signal["parent_signal_id"] is not None
+            or signal["hidden_at"] is not None
+        ):
+            raise HTTPException(status_code=404, detail="找不到这条 TradingView 信号记录。")
+        return {"payload_json": signal["payload_json"]}
+
     @app.post("/api/trade-signals/clear", response_model=ClearSignalsResponse)
     async def clear_trade_signals(request: Request) -> ClearSignalsResponse:
         cleared = request.app.state.trading_service.repository.clear_completed_signals()

@@ -440,6 +440,13 @@ h2 {
 }
 .dialog-feedback { margin: 0; padding: 12px 20px; font-size: 14px; line-height: 1.6; flex-shrink: 0; }
 
+.signal-payload-button { min-height: 44px; }
+#signalPayloadStatus:empty { padding: 0; }
+#signalPayloadDialog .detail-dialog-header,
+#signalPayloadDialog .detail-dialog-footer { flex-shrink: 0; }
+#signalPayloadText { min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#signalPayloadText:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .alert-history-dialog { width: min(900px, calc(100vw - 32px)); }
 .alert-history-dialog .detail-dialog-header { flex-shrink: 0; }
 .alert-history-dialog th, .alert-history-dialog td { padding-inline: 12px; }
