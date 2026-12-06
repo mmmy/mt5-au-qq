@@ -176,7 +176,7 @@
     form.reset();
     saveError.hidden = true;
     title.textContent = issue ? "修改策略问题" : "策略问题";
-    queryButton.textContent = issue ? "取消修改" : "查询记录";
+    queryButton.textContent = issue ? "取消修改" : "返回列表";
     saveButton.textContent = issue ? "保存修改" : "保存记录";
     if (issue) {
       category.value = issue.category ?? "";
@@ -200,7 +200,9 @@
     resetForm();
     retryOptions.onclick = () => loadOptions(alertId);
     dialog.showModal();
-    showForm(true);
+    const fromAlert = alertId !== null;
+    showForm(fromAlert);
+    if (!fromAlert) loadIssues();
     loadOptions(alertId);
   }
 
