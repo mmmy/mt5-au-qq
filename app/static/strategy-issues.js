@@ -1,7 +1,9 @@
 "use strict";
 
 (() => {
+  const endpoint = "/api/strategy-issues";
   const dialog = document.getElementById("strategyIssuesDialog");
+  const title = document.getElementById("strategyIssuesTitle");
   const closeButton = document.getElementById("closeStrategyIssuesButton");
   const queryView = document.getElementById("strategyIssueQueryView");
   const filters = document.getElementById("strategyIssueFilters");
@@ -19,6 +21,7 @@
   const price = document.getElementById("strategyIssuePrice");
   const occurredAt = document.getElementById("strategyIssueOccurredAt");
   const description = document.getElementById("strategyIssueDescription");
+  const queryButton = document.getElementById("showStrategyIssueQueryButton");
   const saveButton = document.getElementById("saveStrategyIssue");
   const saveError = document.getElementById("strategyIssueSaveError");
   const optionsStatus = document.getElementById("strategyIssueOptionsStatus");
@@ -26,7 +29,8 @@
   let alertOptions = [];
   let optionsRequest = 0;
   let queryRequest = 0;
-  let saving = false;
+  let busy = false;
+  let editingIssue = null;
   let pendingSave = null;
   const occurrenceFormatter = new Intl.DateTimeFormat("zh-CN", {
     timeZone: browserTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -51,12 +55,21 @@
     saveButton.disabled = !prices.length;
   }
 
+  function selectAlertPrice(alertId, priceValue) {
+    if (alertId != null) {
+      const value = String(alertId);
+      alertSelect.value = [...alertSelect.options].some(option => option.value === value) ? value : "";
+    }
+    updatePriceChoices();
+    if ([...price.options].some(option => option.value === priceValue)) price.value = priceValue;
+  }
+
   async function loadOptions(alertId) {
     const request = ++optionsRequest;
     optionsStatus.textContent = "正在读取警报价位……";
     retryOptions.hidden = true;
     try {
-      const options = await apiRequest("/api/strategy-issues/alert-options");
+      const options = await apiRequest(`${endpoint}/alert-options`);
       if (request !== optionsRequest || !dialog.open) return;
       alertOptions = options;
       const allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
@@ -65,13 +78,12 @@
       ));
       replaceOptions(alertSelect, choices, "请选择关联警报");
       replaceOptions(filterPrice, allPrices.map(value => new Option(value, value)), "全部水平价");
-      const selectedAlert = choices.find(option => option.value === String(alertId));
-      if (selectedAlert) alertSelect.value = selectedAlert.value;
+      const selectedAlertId = editingIssue ? editingIssue.alert_id : alertId;
       alertSelect.disabled = !options.length;
       filterPrice.disabled = !allPrices.length;
-      updatePriceChoices();
+      selectAlertPrice(selectedAlertId, editingIssue?.price);
       optionsStatus.textContent = !allPrices.length ? "暂无已保存的警报价位。"
-        : alertId && !selectedAlert ? "这条警报没有可选价位，请重新选择关联警报。" : "";
+        : selectedAlertId && !alertSelect.value ? "这条警报没有可选价位，请重新选择关联警报。" : "";
     } catch (error) {
       if (request !== optionsRequest || !dialog.open) return;
       optionsStatus.textContent = `读取警报价位失败。${error.message}`;
@@ -79,29 +91,50 @@
     }
   }
 
-  function renderIssues(issues, saved) {
+  function issueActions(issue) {
+    const actions = document.createElement("div");
+    actions.className = "strategy-issue-row-actions";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "button button-secondary";
+    editButton.textContent = "修改";
+    editButton.addEventListener("click", () => {
+      resetForm(issue);
+      showForm(true);
+    });
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "button button-danger";
+    deleteButton.textContent = "删除";
+    deleteButton.addEventListener("click", () => deleteIssue(issue, deleteButton));
+    actions.append(editButton, deleteButton);
+    return actions;
+  }
+
+  function renderIssues(issues, notice) {
     const content = document.createDocumentFragment();
     const headings = table.querySelector("table");
     for (const issue of issues) {
       const row = document.createElement("tr");
-      appendCell(row, issue.category);
+      appendCell(row, issue.category ?? "未分类");
       appendCell(row, issue.price);
       appendCell(row, occurrenceFormatter.format(new Date(issue.occurred_at)));
       appendCell(row, issue.alert_id ? `#${issue.alert_id}` : "—");
       appendCell(row, issue.description, "strategy-issue-note");
+      appendCell(row, "").append(issueActions(issue));
       labelTableRow(row, headings);
       content.append(row);
     }
     rows.replaceChildren(content);
     table.hidden = !issues.length;
     const result = issues.length ? `共 ${issues.length} 条记录` : "没有符合条件的问题记录。";
-    queryStatus.textContent = saved ? `记录已保存。${result}` : result;
+    queryStatus.textContent = `${notice}${result}`;
   }
 
-  async function loadIssues({ saved = false } = {}) {
+  async function loadIssues(notice = "") {
     const request = ++queryRequest;
     table.hidden = true;
-    queryStatus.textContent = "正在读取问题记录……";
+    queryStatus.textContent = `${notice}正在读取问题记录……`;
     try {
       const params = new URLSearchParams();
       if (filterCategory.value) params.set("category", filterCategory.value);
@@ -111,11 +144,11 @@
         if (!time) throw new Error("请选择有效的发生时间。");
         params.set("occurred_at", time);
       }
-      const issues = await apiRequest(`/api/strategy-issues?${params}`);
-      if (request === queryRequest && dialog.open) renderIssues(issues, saved);
+      const issues = await apiRequest(`${endpoint}?${params}`);
+      if (request === queryRequest && dialog.open) renderIssues(issues, notice);
     } catch (error) {
       if (request !== queryRequest || !dialog.open) return;
-      queryStatus.textContent = `${saved ? "记录已保存。" : ""}${error.message}`;
+      queryStatus.textContent = `${notice}${error.message}`;
     }
   }
 
@@ -125,38 +158,66 @@
     (open ? category : newButton).focus();
   }
 
+  function resetForm(issue = null) {
+    editingIssue = issue;
+    pendingSave = null;
+    form.reset();
+    saveError.hidden = true;
+    title.textContent = issue ? "修改策略问题" : "策略问题";
+    queryButton.textContent = issue ? "取消修改" : "查询记录";
+    saveButton.textContent = issue ? "保存修改" : "保存记录";
+    if (issue) {
+      category.value = issue.category ?? "";
+      occurredAt.value = localOccurrence(new Date(issue.occurred_at));
+      description.value = issue.description;
+    }
+    selectAlertPrice(issue?.alert_id, issue?.price);
+  }
+
   function openDialog(alertId = null) {
     if (dialog.open) return;
     queryRequest++;
-    pendingSave = null;
-    form.reset();
     filters.reset();
     table.hidden = true;
     queryStatus.textContent = "";
-    saveError.hidden = true;
     alertOptions = [];
     alertSelect.disabled = true;
     filterPrice.disabled = true;
     replaceOptions(alertSelect, [], "请选择关联警报");
     replaceOptions(filterPrice, [], "全部水平价");
-    updatePriceChoices();
+    resetForm();
     retryOptions.onclick = () => loadOptions(alertId);
     dialog.showModal();
     showForm(true);
     loadOptions(alertId);
   }
 
+  function localOccurrence(time) {
+    const clock = [time.getHours(), time.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
+    return `${isoDate(time)}T${clock}`;
+  }
+
   function selectedOccurrence(value) {
     const time = new Date(value);
     if (Number.isNaN(time.getTime()) || time.getSeconds() || time.getMilliseconds()) return null;
-    const clock = [time.getHours(), time.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
-    return `${isoDate(time)}T${clock}` === value.slice(0, 16) ? time.toISOString() : null;
+    return localOccurrence(time) === value.slice(0, 16) ? time.toISOString() : null;
+  }
+
+  function setBusy(value) {
+    busy = value;
+    fields.disabled = value;
+    closeButton.disabled = value;
+    filters.inert = value;
+    table.inert = value;
   }
 
   async function saveIssue(event) {
     event.preventDefault();
-    if (saving || price.disabled || !form.reportValidity()) return;
-    const time = selectedOccurrence(occurredAt.value);
+    if (busy || price.disabled || !form.reportValidity()) return;
+    const issue = editingIssue;
+    const originalTime = issue?.occurred_at;
+    const time = originalTime && localOccurrence(new Date(originalTime)) === occurredAt.value
+      ? originalTime : selectedOccurrence(occurredAt.value);
     const note = description.value.trim();
     if (!note || !time) {
       saveError.textContent = note ? "请选择有效的发生时间。" : "请填写问题说明。";
@@ -165,47 +226,65 @@
       return;
     }
     const payload = {
-      category: category.value, price: price.value, occurred_at: time, description: note,
+      category: category.value || null, price: price.value, occurred_at: time, description: note,
       alert_id: Number(alertSelect.value),
     };
-    const key = JSON.stringify(payload);
-    if (pendingSave?.key !== key) pendingSave = { key, requestId: createRequestId() };
-    saving = true;
-    fields.disabled = true;
-    closeButton.disabled = true;
+    if (!issue) {
+      const key = JSON.stringify(payload);
+      if (pendingSave?.key !== key) pendingSave = { key, requestId: createRequestId() };
+      payload.request_id = pendingSave.requestId;
+    }
+    setBusy(true);
     saveError.hidden = true;
     saveButton.textContent = "保存中……";
     try {
-      await apiRequest("/api/strategy-issues", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, request_id: pendingSave.requestId }),
+      await apiRequest(issue ? `${endpoint}/${issue.id}` : endpoint, {
+        method: issue ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
-      pendingSave = null;
-      form.reset();
-      filters.reset();
-      updatePriceChoices();
-      showForm(false);
-      loadIssues({ saved: true });
     } catch (error) {
       saveError.textContent = error.message;
       saveError.hidden = false;
+      return;
     } finally {
-      saving = false;
-      fields.disabled = false;
-      closeButton.disabled = false;
-      saveButton.textContent = "保存记录";
+      setBusy(false);
+      saveButton.textContent = issue ? "保存修改" : "保存记录";
     }
+    if (!issue) filters.reset();
+    resetForm();
+    showForm(false);
+    loadIssues(issue ? "修改已保存。" : "记录已保存。");
+  }
+
+  async function deleteIssue(issue, button) {
+    if (busy || !globalThis.confirm("确定删除这条策略问题记录吗？")) return;
+    setBusy(true);
+    button.textContent = "删除中……";
+    queryStatus.textContent = "正在删除记录……";
+    try {
+      await apiRequest(`${endpoint}/${issue.id}`, { method: "DELETE" });
+    } catch (error) {
+      queryStatus.textContent = error.message;
+      return;
+    } finally {
+      setBusy(false);
+      button.textContent = "删除";
+      button.focus();
+    }
+    newButton.focus();
+    loadIssues("记录已删除。");
   }
 
   document.getElementById("openStrategyIssuesButton").addEventListener("click", () => openDialog());
   closeButton.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
-  dialog.addEventListener("click", event => { if (event.target === dialog && !saving) dialog.close(); });
+  dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  dialog.addEventListener("click", event => { if (event.target === dialog && !busy) dialog.close(); });
   filters.addEventListener("submit", event => { event.preventDefault(); loadIssues(); });
   form.addEventListener("submit", saveIssue);
   alertSelect.addEventListener("change", updatePriceChoices);
   newButton.addEventListener("click", () => showForm(true));
-  document.getElementById("showStrategyIssueQueryButton").addEventListener("click", () => {
+  queryButton.addEventListener("click", () => {
+    if (editingIssue) resetForm();
     showForm(false);
     loadIssues();
   });

@@ -24,6 +24,11 @@ class AlertNotFoundError(AppError):
         super().__init__("警报不存在，或不是本项目创建的警报", code="ALERT_NOT_FOUND", status_code=404)
 
 
+class StrategyIssueNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__("这条策略问题记录已删除或不存在。", code="STRATEGY_ISSUE_NOT_FOUND", status_code=404)
+
+
 class TradingViewError(AppError):
     def __init__(self, message: str, *, code: str = "TRADINGVIEW_ERROR", status_code: int = 502) -> None:
         super().__init__(message, code=code, status_code=status_code)

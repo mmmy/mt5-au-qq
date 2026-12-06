@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.errors import ValidationError
+from app.errors import StrategyIssueNotFoundError, ValidationError
 from app.models import (
     AlertHistoryItem,
     AlertItem,
@@ -17,12 +17,19 @@ from app.models import (
     SignalItem,
     StrategyCategory,
     StrategyIssueAlertOption,
+    StrategyIssueFields,
     StrategyIssueItem,
     StrategyIssueRequest,
 )
 
 
 TRADING_TIMEZONE = ZoneInfo("Asia/Shanghai")
+STRATEGY_ISSUE_PRICE_EXISTS = """
+    EXISTS (
+        SELECT 1 FROM tv_alert_configs AS config, json_each(config.prices_json) AS price_option
+        WHERE config.alert_id = :alert_id AND price_option.value = :price
+    )
+"""
 
 
 def utc_now() -> str:
@@ -40,6 +47,16 @@ def strategy_issue_timestamp(value: datetime) -> str:
         return value.astimezone(timezone.utc).replace(second=0, microsecond=0).isoformat(timespec="microseconds")
     except (OverflowError, ValueError) as exc:
         raise ValidationError("问题时间超出支持范围") from exc
+
+
+def strategy_issue_values(issue: StrategyIssueFields) -> dict[str, Any]:
+    return {
+        "category": issue.category or "",
+        "price": issue.price,
+        "occurred_at": strategy_issue_timestamp(issue.occurred_at),
+        "description": issue.description,
+        "alert_id": issue.alert_id,
+    }
 
 
 class TradeRepository:
@@ -107,7 +124,8 @@ class TradeRepository:
                     occurred_at TEXT NOT NULL,
                     description TEXT NOT NULL,
                     alert_id INTEGER,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    deleted_at TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS runtime_settings (
@@ -124,6 +142,7 @@ class TradeRepository:
                     ON strategy_issues(occurred_at DESC, id DESC);
                 """
             )
+            connection.execute("BEGIN IMMEDIATE")
             columns = {
                 str(row["name"])
                 for row in connection.execute("PRAGMA table_info(trade_signals)").fetchall()
@@ -143,6 +162,9 @@ class TradeRepository:
             order_columns = {row["name"] for row in connection.execute("PRAGMA table_info(trade_orders)")}
             if "client_id" not in order_columns:
                 connection.execute("ALTER TABLE trade_orders ADD COLUMN client_id TEXT NOT NULL DEFAULT 'A'")
+            issue_columns = {row["name"] for row in connection.execute("PRAGMA table_info(strategy_issues)")}
+            if "deleted_at" not in issue_columns:
+                connection.execute("ALTER TABLE strategy_issues ADD COLUMN deleted_at TEXT")
 
     def insert_fanout(self, *, signal_id: str, source: str, action: str, symbol: str,
                       payload: dict[str, Any], clients: list[tuple[str, str, bool]]) -> bool:
@@ -585,23 +607,48 @@ class TradeRepository:
         request_id = str(issue.request_id)
         with closing(self._connect()) as connection, connection:
             connection.execute(
-                """
+                f"""
                 INSERT INTO strategy_issues (request_id, category, price, occurred_at, description, alert_id, created_at)
                 SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :created_at
-                WHERE EXISTS (
-                    SELECT 1 FROM tv_alert_configs AS config, json_each(config.prices_json) AS price_option
-                    WHERE config.alert_id = :alert_id AND price_option.value = :price
-                )
+                WHERE {STRATEGY_ISSUE_PRICE_EXISTS}
                 ON CONFLICT(request_id) DO NOTHING
                 """,
-                {
-                    "request_id": request_id, "category": issue.category, "price": issue.price,
-                    "occurred_at": strategy_issue_timestamp(issue.occurred_at), "description": issue.description,
-                    "alert_id": issue.alert_id, "created_at": utc_now(),
-                },
+                {**strategy_issue_values(issue), "request_id": request_id, "created_at": utc_now()},
             )
             row = connection.execute("SELECT * FROM strategy_issues WHERE request_id = ?", (request_id,)).fetchone()
+            if row and row["deleted_at"] is not None:
+                raise StrategyIssueNotFoundError()
         return StrategyIssueItem.model_validate(dict(row)) if row else None
+
+    def update_strategy_issue(self, issue_id: int, issue: StrategyIssueFields) -> StrategyIssueItem:
+        with closing(self._connect()) as connection, connection:
+            row = connection.execute(
+                f"""
+                UPDATE strategy_issues
+                SET category = :category, price = :price, occurred_at = :occurred_at,
+                    description = :description, alert_id = :alert_id
+                WHERE id = :issue_id AND deleted_at IS NULL AND {STRATEGY_ISSUE_PRICE_EXISTS}
+                RETURNING *
+                """,
+                {**strategy_issue_values(issue), "issue_id": issue_id},
+            ).fetchone()
+            if row:
+                return StrategyIssueItem.model_validate(dict(row))
+            existing = connection.execute(
+                "SELECT 1 FROM strategy_issues WHERE id = ? AND deleted_at IS NULL", (issue_id,),
+            ).fetchone()
+            if not existing:
+                raise StrategyIssueNotFoundError()
+            raise ValidationError("请选择关联警报中保存的水平价。")
+
+    def delete_strategy_issue(self, issue_id: int) -> None:
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                "UPDATE strategy_issues SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ?",
+                (utc_now(), issue_id),
+            )
+            if cursor.rowcount == 0:
+                raise StrategyIssueNotFoundError()
 
     def list_strategy_issues(
         self, *, category: StrategyCategory | None, price: str | None, occurred_at: datetime | None,
@@ -611,7 +658,8 @@ class TradeRepository:
             rows = connection.execute(
                 """
                 SELECT * FROM strategy_issues
-                WHERE (:category IS NULL OR category = :category)
+                WHERE deleted_at IS NULL
+                  AND (:category IS NULL OR category = :category)
                   AND (:price IS NULL OR price = :price)
                   AND (:occurred_minute IS NULL OR substr(occurred_at, 1, 16) = :occurred_minute)
                 ORDER BY occurred_at DESC, id DESC

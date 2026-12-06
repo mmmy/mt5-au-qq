@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi import FastAPI, HTTPException, Path, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -34,6 +35,7 @@ from app.models import (
     SignalItem,
     StrategyCategory,
     StrategyIssueAlertOption,
+    StrategyIssueFields,
     StrategyIssueItem,
     StrategyIssueRequest,
     TradeAction,
@@ -50,6 +52,7 @@ from app.tradingview import TradingViewClient
 
 
 TRADINGVIEW_WEBHOOK_PATH = "/api/webhooks/tradingview"
+StrategyIssueId = Annotated[int, Path(gt=0, le=9_223_372_036_854_775_807)]
 
 
 class PublicAccess:
@@ -199,6 +202,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if issue is None:
             raise HTTPException(status_code=400, detail="请选择关联警报中保存的水平价。")
         return issue
+
+    @app.put("/api/strategy-issues/{issue_id}", response_model=StrategyIssueItem)
+    def update_strategy_issue(issue_id: StrategyIssueId, data: StrategyIssueFields, request: Request) -> StrategyIssueItem:
+        return request.app.state.trading_service.repository.update_strategy_issue(issue_id, data)
+
+    @app.delete("/api/strategy-issues/{issue_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_strategy_issue(issue_id: StrategyIssueId, request: Request) -> Response:
+        request.app.state.trading_service.repository.delete_strategy_issue(issue_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:

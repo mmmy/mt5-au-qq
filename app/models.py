@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
 
 
 class SignalTimeframes(BaseModel):
@@ -86,20 +86,30 @@ StrategyCategory = Literal[
 ]
 
 
-class StrategyIssueRequest(BaseModel):
+def empty_strategy_category_as_none(value: Any) -> Any:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalStrategyCategory = Annotated[StrategyCategory | None, BeforeValidator(empty_strategy_category_as_none)]
+
+
+class StrategyIssueFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    category: StrategyCategory
+    category: OptionalStrategyCategory = None
     price: str = Field(min_length=1, max_length=1000, strict=True)
     occurred_at: AwareDatetime
     description: str = Field(min_length=1, max_length=2000)
     alert_id: int = Field(gt=0, le=9_223_372_036_854_775_807, strict=True)
+
+
+class StrategyIssueRequest(StrategyIssueFields):
     request_id: UUID = Field(default_factory=uuid4)
 
 
 class StrategyIssueItem(BaseModel):
     id: int
-    category: StrategyCategory
+    category: OptionalStrategyCategory
     price: str
     occurred_at: AwareDatetime
     description: str

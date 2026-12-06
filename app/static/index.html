@@ -360,6 +360,7 @@
                     <th scope="col">发生时间</th>
                     <th scope="col">关联警报</th>
                     <th scope="col">问题说明</th>
+                    <th scope="col">操作</th>
                   </tr>
                 </thead>
                 <tbody id="strategyIssueRows"></tbody>
@@ -369,22 +370,28 @@
           <form id="strategyIssueForm" class="strategy-issue-form" hidden>
             <fieldset id="strategyIssueFields">
               <div class="strategy-issue-fields">
-                <label>策略类别
-                  <select id="strategyIssueCategory" required>
-                    <option value="">请选择</option>
+                <label>策略类别（选填）
+                  <select id="strategyIssueCategory">
+                    <option value="">不指定类别</option>
                     <option>回调 · 5 分钟与 2 分钟共振</option>
                     <option>回调 · 30 分钟收盘形态确认与 2 分钟穿价后的分型</option>
                     <option>突破</option>
                   </select>
                 </label>
-                <label>关联警报
+                <label>
+                  <span>关联警报 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
                   <select id="strategyIssueAlert" required><option value="">请选择关联警报</option></select>
                 </label>
-                <label>水平价
+                <label>
+                  <span>水平价 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
                   <select id="strategyIssuePrice" required disabled><option value="">请先选择关联警报</option></select>
                 </label>
-                <label>问题发生时间 <input id="strategyIssueOccurredAt" type="datetime-local" step="60" required></label>
-                <label class="strategy-issue-description">问题说明
+                <label>
+                  <span>问题发生时间 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
+                  <input id="strategyIssueOccurredAt" type="datetime-local" step="60" required>
+                </label>
+                <label class="strategy-issue-description">
+                  <span>问题说明 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
                   <textarea id="strategyIssueDescription" rows="4" maxlength="2000" placeholder="描述预期表现和实际发生的问题" required></textarea>
                 </label>
               </div>
