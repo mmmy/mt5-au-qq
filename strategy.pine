@@ -272,6 +272,8 @@ priceFilterShort = math.max(open, close) - bodyHight / 3
 [priceFilterLong30, priceFilterShort30, timeClose30] = request.security('', '30', [priceFilterLong, priceFilterShort, time_close], lookahead = barmerge.lookahead_off)
 // 上一根已收盘4小时K线；[1]配合lookahead_on，保持历史与实时的更新时机一致。
 [priceFilterLong4h_1, priceFilterShort4h_1] = request.security('', '240', [priceFilterLong[1], priceFilterShort[1]], lookahead = barmerge.lookahead_on)
+// 上一根已收盘 5 分钟 K 线的实体位置和收盘价。
+[priceFilterLong5, priceFilterShort5, close5_1] = request.security('', '5', [priceFilterLong[1], priceFilterShort[1], close[1]], lookahead = barmerge.lookahead_on)
 // 2分钟K线确认收盘，且结束时间与30分钟K线相同时，才更新价格线。
 confirmed30 = barstate.isconfirmed and time_close == timeClose30
 
@@ -532,14 +534,16 @@ else if enableTunmo and tumoShort
 long_5m = isInLongPirce_5m and ((enableFractal_5m and fractalBottom_5m) or (enablePinbar_5m and pinbarUp_5m) or (enablePinbarMore_5m and pinbarMore_5m) or (enableInsideBar_5m and bullishInsideBar_5m) or (enableTunmo_5m and tumoLong_5m))
 bsLong_5m = ta.barssince(long_5m)
 long_2m = isInLongPirce and (fractalBottomSignal or pinbarUpSignal or pinbarMoreSignal or bullishInsideBarSignal or tumoLongSignal)
-// 5分钟最近跌穿支撑，且 5分钟和2分钟共振
-longSignal = longSideOn and bsCrossBelowSupport_5m < 5 and bsLong_5m <= 3 and long_2m
+
+// 5分钟最近跌穿支撑，且 5分钟和2分钟共振,旧逻辑，弃用
+//longSignal = longSideOn and bsCrossBelowSupport_5m < 5 and bsLong_5m <= 3 and long_2m
+
+longSignal = longSideOn and bsCrossBelowSupport_5m > 0 and bsCrossBelowSupport_5m < 10 and priceFilterLong5 > longPrice and priceFilterLong5[1] <= longPrice and close5_1 > longPrice
 
 short_5m = isInShortPrice_5m and ((enableFractal_5m and fractalTop_5m) or (enablePinbar_5m and pinbarDown_5m) or (enablePinbarMore_5m and pinbarMore_5m) or (enableInsideBar_5m and bearishInsideBar_5m) or (enableTunmo_5m and tumoShort_5m))
-short_2m = isInShortPrice and (fractalTopSignal or pinbarDownSignal or pinbarMoreSignal or bearishInsideBarSignal or tumoShortSignal)
 bsShort_5m = ta.barssince(short_5m)
-// 5分钟最近涨穿阻力，且 5分钟和2分钟共振
-shortSignal = shortSideOn and bsCrossAboveResistance_5m < 5 and bsShort_5m <= 3 and short_2m
+// 涨穿阻力后的第 1 至 9 根 5 分钟 K 线，实体位置向下越过阻力且收盘低于阻力。
+shortSignal = shortSideOn and bsCrossAboveResistance_5m > 0 and bsCrossAboveResistance_5m < 10 and priceFilterShort5 < shortPrice and priceFilterShort5[1] >= shortPrice and close5_1 < shortPrice
 
 // 共振收盘确认时回看原入场信号；两组分别按最大周期的3根K线取范围，含边界。
 // longSignalGz / shortSignalGz 作为额外入场条件，直接进入后续价格触发流程。
