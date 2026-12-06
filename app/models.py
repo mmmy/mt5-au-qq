@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
@@ -79,10 +79,11 @@ class DeleteAlertResponse(BaseModel):
     alert_id: int
 
 
+ActiveStrategyCategory = Literal["回调 · 5 分钟与 2 分钟共振", "突破"]
+ACTIVE_STRATEGY_CATEGORIES = get_args(ActiveStrategyCategory)
 StrategyCategory = Literal[
-    "回调 · 5 分钟与 2 分钟共振",
+    ActiveStrategyCategory,
     "回调 · 30 分钟收盘形态确认与 2 分钟穿价后的分型",
-    "突破",
 ]
 
 

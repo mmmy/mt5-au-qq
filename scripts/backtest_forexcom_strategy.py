@@ -227,8 +227,6 @@ def description(flags: tuple[bool, ...], enabled: tuple[bool, ...], side: int, p
 
 @dataclass
 class SignalState:
-    last_cross: float = -inf
-    last_cross_fractal: float = -inf
     last_five_signal: float = -inf
     last_five_message: str = ""
     last_raw: float = -inf
@@ -244,10 +242,6 @@ class Signal:
 
 
 def signal_at(index, bar, side, level, flags, five, higher, confluence_extreme, confirmed_h4, state, p):
-    if crossed(bar, level, side):
-        state.last_cross = index
-    if flags[0] and index - state.last_cross < 3:
-        state.last_cross_fractal = index
     five_cross_age, five_message = five
     if five_message:
         state.last_five_signal, state.last_five_message = index, five_message
@@ -266,12 +260,6 @@ def signal_at(index, bar, side, level, flags, five, higher, confluence_extreme, 
     raw = ""
     if five_cross_age < 5 and index - state.last_five_signal <= 3 and two_message and level.touches(bar, p.price_delta):
         raw = f"{state.last_five_message}+{two_message}"
-    elif close30:
-        three_bar_shape = shapes30[0] or shapes30[3] or shapes30[4]
-        one_bar_shape = shapes30[1] or shapes30[2]
-        age = index - state.last_cross_fractal
-        if (three_bar_shape and age < 36) or (one_bar_shape and age < 6):
-            raw = "30m形态+2m跌穿支撑后底分型" if side == 1 else "30m形态+2m涨穿阻力后顶分型"
     if raw:
         state.last_raw, state.last_raw_message = index, raw
 

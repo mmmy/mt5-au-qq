@@ -77,18 +77,30 @@ def test_hour_confluence_uses_pattern_price_and_previous_h4(side, level, expecte
     assert not result.entry
 
 
-@pytest.mark.parametrize(("bottom_30m", "bottom_1h", "expected"), [
-    (True, False, "30m形态+2m跌穿支撑后底分型"),
-    (False, True, ""),
+@pytest.mark.parametrize(("side", "level", "two_minute_message"), [
+    (1, Level(100), "2底分型"),
+    (-1, Level(110), "2顶分型"),
 ])
-def test_long_cross_fractal_uses_the_closed_thirty_minute_pattern(bottom_30m, bottom_1h, expected):
+def test_thirty_minute_pattern_after_cross_fractal_requires_five_minute_signal(side, level, two_minute_message):
     no_pattern = (False,) * 5
-    higher = [(False, no_pattern), (True, (bottom_30m, *no_pattern[1:])),
-              (False, (bottom_1h, *no_pattern[1:]))]
-    state = SignalState(last_cross_fractal=2)
-    signal = signal_at(20, bar(28), 1, Level(100), no_pattern, (float("inf"), ""),
-                       higher, None, None, state, P)
-    assert signal.raw == expected
+    fractal = (True, *no_pattern[1:])
+    no_higher = [(False, no_pattern)] * 3
+    no_five = (float("inf"), "")
+    state = SignalState()
+    price = level.price
+    crossing = bar(2, price + side, price + 2, price - 2, price - side)
+    touching = bar(28, price, price + 1, price - 1, price)
+    signal_at(1, crossing, side, level, no_pattern, no_five, no_higher, None, None, state, P)
+    signal_at(2, bar(4, price, price + 1, price - 1, price), side, level, fractal, no_five,
+              no_higher, None, None, state, P)
+    higher = [(True, fractal), (True, fractal), (False, no_pattern)]
+
+    signal = signal_at(14, touching, side, level, fractal, no_five, higher, None, None, state, P)
+    assert signal == Signal()
+
+    signal = signal_at(14, touching, side, level, fractal, (0, "5mPB"), higher, None, None, state, P)
+    message = f"5mPB+{two_minute_message}"
+    assert signal == Signal(raw=message, entry=message)
 
 
 def test_long_confluence_uses_the_lower_of_thirty_minute_pinbar_and_hourly_fractal():

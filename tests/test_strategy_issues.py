@@ -65,11 +65,21 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
     assert client.post("/api/strategy-issues", json=body).json() == saved
 
     cause = "确认形态未收盘\n信号仍在等待"
-    second = client.post("/api/strategy-issues", json=dict(
+    retired_body = dict(
         body, category=fractal, occurred_at="2026-08-23T23:58:59+08:00", cause=cause, request_id=str(uuid4()),
-    ))
-    assert second.status_code == 201 and second.json()["category"] == fractal
-    assert second.json()["cause"] == cause
+    )
+    assert client.post("/api/strategy-issues", json=retired_body).status_code == 400
+    assert client.put(f"/api/strategy-issues/{saved['id']}", json={
+        key: value for key, value in retired_body.items() if key != "request_id"
+    }).status_code == 400
+
+    response = client.post("/api/strategy-issues", json=dict(retired_body, category=resonance))
+    assert response.status_code == 201
+    second = {**response.json(), "category": fractal}
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE strategy_issues SET category = ? WHERE id = ?", (fractal, second["id"]))
+    assert client.post("/api/strategy-issues", json=retired_body).json() == second
+    assert second["cause"] == cause
 
     breakout = client.post("/api/strategy-issues", json=dict(
         body, request_id=str(uuid4()), category="突破", alert_id=12, price="4650",
@@ -101,33 +111,41 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
     restarted = TradeRepository(database)
     restarted.initialize()
     client.app.state.trading_service = SimpleNamespace(repository=restarted)
-    assert client.get("/api/strategy-issues").json() == [breakout.json(), unclassified, second.json(), saved]
+    assert client.get("/api/strategy-issues").json() == [breakout.json(), unclassified, second, saved]
     params = {
         "category": resonance, "price": "4620.125", "occurred_at": "2026-08-23T15:58:00Z",
     }
     assert client.get("/api/strategy-issues", params=params).json() == [saved]
-    assert client.get("/api/strategy-issues", params={**params, "category": fractal}).json() == [second.json()]
+    assert client.get("/api/strategy-issues", params={**params, "category": fractal}).json() == [second]
     for wrong_filter in ({"category": "突破"}, {"price": "4600"}):
         assert client.get("/api/strategy-issues", params={**params, **wrong_filter}).json() == []
     assert client.get("/api/strategy-issues", params={"occurred_at": "2026-08-23T23:58:30+08:00"}).json() == [
-        unclassified, second.json(), saved,
+        unclassified, second, saved,
     ]
     assert client.get("/api/strategy-issues", params={"occurred_at": "2026-08-23T23:59:00+08:00"}).json() == []
 
     evening = "2026-08-23T23:58:00+08:00"
     midnight_utc = "2026-08-23T16:00:00Z"
     assert client.get("/api/strategy-issues", params={"occurred_from": evening, "occurred_to": midnight_utc}).json() == [
-        breakout.json(), unclassified, second.json(), saved,
+        breakout.json(), unclassified, second, saved,
     ]
     assert client.get("/api/strategy-issues", params={"occurred_from": evening, "occurred_to": evening}).json() == [
-        unclassified, second.json(), saved,
+        unclassified, second, saved,
     ]
     assert client.get("/api/strategy-issues", params={"occurred_from": midnight_utc}).json() == [breakout.json()]
     assert client.get("/api/strategy-issues", params={"occurred_to": evening}).json() == [
-        unclassified, second.json(), saved,
+        unclassified, second, saved,
     ]
     reversed_range = client.get("/api/strategy-issues", params={"occurred_from": midnight_utc, "occurred_to": evening})
     assert reversed_range.status_code == 400
+
+    edits = {key: value for key, value in retired_body.items() if key != "request_id"}
+    retired_record = f"/api/strategy-issues/{second['id']}"
+    response = client.put(retired_record, json=dict(edits, resolved=True))
+    assert response.status_code == 200 and response.json() == {**second, "resolved": True}
+    response = client.put(retired_record, json=dict(edits, category=resonance))
+    assert response.status_code == 200 and response.json()["category"] == resonance
+    assert client.get("/api/strategy-issues", params={"category": fractal}).json() == []
 
 
 def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_api: tuple[TestClient, Path]) -> None:

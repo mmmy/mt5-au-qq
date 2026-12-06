@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from app.errors import StrategyIssueNotFoundError, ValidationError
 from app.models import (
+    ACTIVE_STRATEGY_CATEGORIES,
     AlertHistoryItem,
     AlertItem,
     OrderItem,
@@ -54,6 +55,7 @@ def strategy_issue_timestamp(value: datetime, *, end_of_minute: bool = False) ->
 def strategy_issue_values(issue: StrategyIssueFields) -> dict[str, Any]:
     return {
         "category": issue.category or "",
+        "category_is_retired": issue.category is not None and issue.category not in ACTIVE_STRATEGY_CATEGORIES,
         "price": issue.price,
         "occurred_at": strategy_issue_timestamp(issue.occurred_at),
         "description": issue.description,
@@ -615,20 +617,23 @@ class TradeRepository:
 
     def create_strategy_issue(self, issue: StrategyIssueRequest) -> StrategyIssueItem | None:
         request_id = str(issue.request_id)
+        values = strategy_issue_values(issue)
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 f"""
                 INSERT INTO strategy_issues
                     (request_id, category, price, occurred_at, description, cause, alert_id, resolved, created_at)
                 SELECT :request_id, :category, :price, :occurred_at, :description, :cause, :alert_id, :resolved, :created_at
-                WHERE {STRATEGY_ISSUE_PRICE_EXISTS}
+                WHERE NOT :category_is_retired AND {STRATEGY_ISSUE_PRICE_EXISTS}
                 ON CONFLICT(request_id) DO NOTHING
                 """,
-                {**strategy_issue_values(issue), "request_id": request_id, "created_at": utc_now()},
+                {**values, "request_id": request_id, "created_at": utc_now()},
             )
             row = connection.execute("SELECT * FROM strategy_issues WHERE request_id = ?", (request_id,)).fetchone()
             if row and row["deleted_at"] is not None:
                 raise StrategyIssueNotFoundError()
+            if row is None and values["category_is_retired"]:
+                raise ValidationError("该策略类别已停用，仅可保留在已有记录中。")
         return StrategyIssueItem.model_validate(dict(row)) if row else None
 
     def update_strategy_issue(self, issue_id: int, issue: StrategyIssueFields) -> StrategyIssueItem:
@@ -643,7 +648,9 @@ class TradeRepository:
                 SET category = :category, price = :price, occurred_at = :occurred_at,
                     description = :description, alert_id = :alert_id,
                     resolved = COALESCE(:resolved, resolved), cause = COALESCE(:cause, cause)
-                WHERE id = :issue_id AND deleted_at IS NULL AND {STRATEGY_ISSUE_PRICE_EXISTS}
+                WHERE id = :issue_id AND deleted_at IS NULL
+                    AND (NOT :category_is_retired OR category = :category)
+                    AND {STRATEGY_ISSUE_PRICE_EXISTS}
                 RETURNING *
                 """,
                 {**values, "issue_id": issue_id},
@@ -651,10 +658,12 @@ class TradeRepository:
             if row:
                 return StrategyIssueItem.model_validate(dict(row))
             existing = connection.execute(
-                "SELECT 1 FROM strategy_issues WHERE id = ? AND deleted_at IS NULL", (issue_id,),
+                "SELECT category FROM strategy_issues WHERE id = ? AND deleted_at IS NULL", (issue_id,),
             ).fetchone()
             if not existing:
                 raise StrategyIssueNotFoundError()
+            if values["category_is_retired"] and existing["category"] != values["category"]:
+                raise ValidationError("该策略类别已停用，仅可保留在已有记录中。")
             raise ValidationError("请选择关联警报中保存的水平价。")
 
     def delete_strategy_issue(self, issue_id: int) -> None:

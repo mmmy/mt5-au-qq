@@ -173,13 +173,20 @@
   function resetForm(issue = null) {
     editingIssue = issue;
     pendingSave = null;
+    category.querySelector("[data-retired-category]")?.remove();
     form.reset();
     saveError.hidden = true;
     title.textContent = issue ? "修改策略问题" : "策略问题";
     queryButton.textContent = issue ? "取消修改" : "返回列表";
     saveButton.textContent = issue ? "保存修改" : "保存记录";
     if (issue) {
-      category.value = issue.category ?? "";
+      const issueCategory = issue.category ?? "";
+      if (![...category.options].some(option => option.value === issueCategory)) {
+        const retiredOption = new Option(`${issueCategory}（已停用）`, issueCategory);
+        retiredOption.dataset.retiredCategory = "";
+        category.add(retiredOption);
+      }
+      category.value = issueCategory;
       occurredAt.value = localOccurrence(new Date(issue.occurred_at));
       description.value = issue.description;
       causeInput.value = issue.cause ?? "";

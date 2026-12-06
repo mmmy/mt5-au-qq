@@ -147,10 +147,15 @@ def post_and_wait(client, payload, action, status="success"):
     pytest.fail("Webhook worker did not finish")
 
 
-def test_tradingview_signal_payload_is_available_for_visible_records(webhook_app):
+@pytest.mark.parametrize(("direction", "message"), [
+    ("long", "5m底分型+2底分型"),
+    ("long", "30m形态+2m跌穿支撑后底分型"),
+    ("short", "30m形态+2m涨穿阻力后顶分型"),
+])
+def test_tradingview_signal_payload_is_available_for_visible_records(webhook_app, direction, message):
     client, _terminal = webhook_app
-    payload = tv_payload(alertMessage="5m底分型+2底分型")
-    signal = post_and_wait(client, payload, "open_long")
+    payload = tv_payload(current=direction, alertMessage=message, comment=f"开仓:{message}")
+    signal = post_and_wait(client, payload, "open_" + direction)
     signal_id = signal["signal_id"]
     path = f"/api/trade-signals/{signal_id}/payload"
 
