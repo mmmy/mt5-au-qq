@@ -475,7 +475,7 @@ h2 {
   width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
 }
-.strategy-issue-description { grid-column: 1 / -1; }
+.strategy-issue-note-field { grid-column: 1 / -1; }
 .strategy-issue-form textarea { min-height: 105px; resize: vertical; font: inherit; white-space: pre-wrap; }
 .strategy-issue-form textarea:focus-visible, .strategy-issues-dialog input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .strategy-issue-actions { justify-content: flex-end; }
@@ -483,6 +483,8 @@ h2 {
 .strategy-issues-dialog td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .strategy-issues-dialog .strategy-issue-state { white-space: nowrap; }
 .strategy-issues-dialog .strategy-issue-note { grid-column: 1 / -1; white-space: pre-wrap; }
+.strategy-issue-cause { margin-top: 8px; }
+.strategy-issue-cause strong { display: block; color: var(--muted); font-size: 12px; }
 .strategy-issue-row-actions .button { min-height: 44px; padding-inline: 12px; font-size: 13px; }
 
 .action-button {

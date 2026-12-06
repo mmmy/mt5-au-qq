@@ -57,6 +57,7 @@ def strategy_issue_values(issue: StrategyIssueFields) -> dict[str, Any]:
         "price": issue.price,
         "occurred_at": strategy_issue_timestamp(issue.occurred_at),
         "description": issue.description,
+        "cause": issue.cause,
         "alert_id": issue.alert_id,
         "resolved": issue.resolved,
     }
@@ -126,6 +127,7 @@ class TradeRepository:
                     price TEXT NOT NULL,
                     occurred_at TEXT NOT NULL,
                     description TEXT NOT NULL,
+                    cause TEXT NOT NULL DEFAULT '',
                     alert_id INTEGER,
                     resolved INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
@@ -171,6 +173,8 @@ class TradeRepository:
                 connection.execute("ALTER TABLE strategy_issues ADD COLUMN deleted_at TEXT")
             if "resolved" not in issue_columns:
                 connection.execute("ALTER TABLE strategy_issues ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0")
+            if "cause" not in issue_columns:
+                connection.execute("ALTER TABLE strategy_issues ADD COLUMN cause TEXT NOT NULL DEFAULT ''")
 
     def insert_fanout(self, *, signal_id: str, source: str, action: str, symbol: str,
                       payload: dict[str, Any], clients: list[tuple[str, str, bool]]) -> bool:
@@ -615,8 +619,8 @@ class TradeRepository:
             connection.execute(
                 f"""
                 INSERT INTO strategy_issues
-                    (request_id, category, price, occurred_at, description, alert_id, resolved, created_at)
-                SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :resolved, :created_at
+                    (request_id, category, price, occurred_at, description, cause, alert_id, resolved, created_at)
+                SELECT :request_id, :category, :price, :occurred_at, :description, :cause, :alert_id, :resolved, :created_at
                 WHERE {STRATEGY_ISSUE_PRICE_EXISTS}
                 ON CONFLICT(request_id) DO NOTHING
                 """,
@@ -629,14 +633,16 @@ class TradeRepository:
 
     def update_strategy_issue(self, issue_id: int, issue: StrategyIssueFields) -> StrategyIssueItem:
         values = strategy_issue_values(issue)
-        if "resolved" not in issue.model_fields_set:
-            values["resolved"] = None
+        for field in ("resolved", "cause"):
+            if field not in issue.model_fields_set:
+                values[field] = None
         with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 f"""
                 UPDATE strategy_issues
                 SET category = :category, price = :price, occurred_at = :occurred_at,
-                    description = :description, alert_id = :alert_id, resolved = COALESCE(:resolved, resolved)
+                    description = :description, alert_id = :alert_id,
+                    resolved = COALESCE(:resolved, resolved), cause = COALESCE(:cause, cause)
                 WHERE id = :issue_id AND deleted_at IS NULL AND {STRATEGY_ISSUE_PRICE_EXISTS}
                 RETURNING *
                 """,

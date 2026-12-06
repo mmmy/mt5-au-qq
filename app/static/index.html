@@ -403,9 +403,12 @@
                     <option value="true">已解决</option>
                   </select>
                 </label>
-                <label class="strategy-issue-description">
+                <label class="strategy-issue-note-field">
                   <span>问题说明 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
                   <textarea id="strategyIssueDescription" rows="4" maxlength="2000" placeholder="描述预期表现和实际发生的问题" required></textarea>
+                </label>
+                <label class="strategy-issue-note-field">问题原因（选填）
+                  <textarea id="strategyIssueCause" rows="4" maxlength="2000"></textarea>
                 </label>
               </div>
               <p id="strategyIssueSaveError" class="form-help bad" role="alert" hidden></p>

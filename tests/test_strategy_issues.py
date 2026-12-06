@@ -59,14 +59,17 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
     assert saved["price"] == "4620.125" and saved["alert_id"] == 11
     assert saved["resolved"] is False
     assert saved["description"] == body["description"]
+    assert saved["cause"] == ""
     assert datetime.fromisoformat(saved["occurred_at"]) == datetime(2026, 8, 23, 15, 58, tzinfo=timezone.utc)
     assert datetime.fromisoformat(saved["created_at"]).utcoffset() == timezone.utc.utcoffset(None)
     assert client.post("/api/strategy-issues", json=body).json() == saved
 
+    cause = "确认形态未收盘\n信号仍在等待"
     second = client.post("/api/strategy-issues", json=dict(
-        body, category=fractal, occurred_at="2026-08-23T23:58:59+08:00", request_id=str(uuid4()),
+        body, category=fractal, occurred_at="2026-08-23T23:58:59+08:00", cause=cause, request_id=str(uuid4()),
     ))
     assert second.status_code == 201 and second.json()["category"] == fractal
+    assert second.json()["cause"] == cause
 
     breakout = client.post("/api/strategy-issues", json=dict(
         body, request_id=str(uuid4()), category="突破", alert_id=12, price="4650",
@@ -91,7 +94,7 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
         missing_field = {key: value for key, value in invalid_data.items() if key != field}
         assert client.post("/api/strategy-issues", json=missing_field).status_code == 422
     for change in ({"category": "回调"}, {"category": "其他"}, {"alert_id": None}, {"price": 4600},
-                   {"description": "  "}, {"resolved": "true"},
+                   {"description": "  "}, {"resolved": "true"}, {"cause": "原" * 2001},
                    {"occurred_at": "2026-08-23T23:58"}):
         assert client.post("/api/strategy-issues", json={**invalid_data, **change}).status_code == 422
 
@@ -147,6 +150,7 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("ALTER TABLE strategy_issues DROP COLUMN deleted_at")
         connection.execute("ALTER TABLE strategy_issues DROP COLUMN resolved")
+        connection.execute("ALTER TABLE strategy_issues DROP COLUMN cause")
     upgraded = TradeRepository(database)
     upgraded.initialize()
     client.app.state.trading_service.repository = upgraded
@@ -158,6 +162,7 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
         "alert_id": 12,
         "occurred_at": "2026-08-24T00:01:12+08:00",
         "description": "修改后的说明",
+        "cause": "修改后的原因",
         "resolved": True,
     }
     assert client.put(record, json=dict(edits, price="4620.125")).status_code == 400
@@ -171,9 +176,10 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
         **saved, **edits, "occurred_at": "2026-08-23T16:01:00Z",
     }
     assert client.put(record, json=edits).json() == edited
-    previous_fields = {key: value for key, value in edits.items() if key != "resolved"}
+    previous_fields = {key: value for key, value in edits.items() if key not in ("resolved", "cause")}
     assert client.put(record, json=previous_fields).json() == edited
-    assert client.put(record, json=dict(edits, resolved=False)).json() == {**edited, "resolved": False}
+    cleared = client.put(record, json=dict(edits, resolved=False, cause=""))
+    assert cleared.json() == {**edited, "resolved": False, "cause": ""}
     assert client.get(base, params={"category": original["category"]}).json() == []
 
     response = client.post(base, json=edits)

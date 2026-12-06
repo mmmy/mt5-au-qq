@@ -100,6 +100,7 @@ class StrategyIssueFields(BaseModel):
     price: str = Field(min_length=1, max_length=1000, strict=True)
     occurred_at: AwareDatetime
     description: str = Field(min_length=1, max_length=2000)
+    cause: str = Field(default="", max_length=2000, strict=True)
     alert_id: int = Field(gt=0, le=9_223_372_036_854_775_807, strict=True)
     resolved: StrictBool = False
 
@@ -114,6 +115,7 @@ class StrategyIssueItem(BaseModel):
     price: str
     occurred_at: AwareDatetime
     description: str
+    cause: str
     alert_id: int | None
     resolved: bool
     created_at: AwareDatetime

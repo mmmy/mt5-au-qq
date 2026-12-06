@@ -21,6 +21,7 @@
   const occurredAt = document.getElementById("strategyIssueOccurredAt");
   const resolved = document.getElementById("strategyIssueResolved");
   const description = document.getElementById("strategyIssueDescription");
+  const causeInput = document.getElementById("strategyIssueCause");
   const queryButton = document.getElementById("showStrategyIssueQueryButton");
   const saveButton = document.getElementById("saveStrategyIssue");
   const saveError = document.getElementById("strategyIssueSaveError");
@@ -117,7 +118,15 @@
       appendCell(row, occurrenceFormatter.format(new Date(issue.occurred_at)));
       appendCell(row, issue.alert_id ? `#${issue.alert_id}` : "—");
       appendCell(row, issue.resolved ? "已解决" : "未解决", "strategy-issue-state");
-      appendCell(row, issue.description, "strategy-issue-note");
+      const note = appendCell(row, issue.description, "strategy-issue-note");
+      if (issue.cause) {
+        const cause = document.createElement("div");
+        cause.className = "strategy-issue-cause";
+        const label = document.createElement("strong");
+        label.textContent = "问题原因";
+        cause.append(label, issue.cause);
+        note.append(cause);
+      }
       appendCell(row, "").append(issueActions(issue));
       labelTableRow(row, headings);
       content.append(row);
@@ -173,6 +182,7 @@
       category.value = issue.category ?? "";
       occurredAt.value = localOccurrence(new Date(issue.occurred_at));
       description.value = issue.description;
+      causeInput.value = issue.cause ?? "";
       resolved.value = issue.resolved ? "true" : "false";
     }
     selectAlertPrice(issue?.alert_id, issue?.price);
@@ -237,6 +247,7 @@
     }
     const payload = {
       category: category.value || null, price: price.value, occurred_at: time, description: note,
+      cause: causeInput.value.trim(),
       alert_id: Number(alertSelect.value), resolved: resolved.value === "true",
     };
     if (!issue) {
