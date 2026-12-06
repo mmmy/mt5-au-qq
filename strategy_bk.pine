@@ -1,0 +1,709 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © gouge99
+// 此策略需要设置在2分钟级别下
+//@version=6
+strategy("黄金价格策略", overlay=true, fill_orders_on_standard_ohlc = true, calc_on_every_tick = true)
+
+strategySide = input.string(defval = '自动', title = '开仓方向', options = ['看多', '看空', '自动'], tooltip = '', inline = 'open side')
+openLastBars = input.int(defval = 20, title = '有效(K线数)', tooltip = '从开始时间算起的K线数量', inline = 'open side')
+startTime = input.time(defval = 0, title = '开始时间', confirm = true, inline = 'base config')
+posSize = input.float(1, title = '仓位大小')
+
+enablePrice1 = input.bool(true, title = '开启', inline = 'price1')
+price1 = input.price(4200, title = '价格1', inline = "price1")
+p1Color = input.color(color.blue, title = '', inline = "price1")
+
+enablePrice2 = input.bool(true, title = '开启', inline = 'price2')
+price2 = input.price(4230, title = '价格2', inline = "price2")
+p2Color = input.color(color.blue, title = '', inline = "price2")
+
+enablePrice3 = input.bool(true, title = '开启', inline = 'price3')
+price3 = input.price(4260, title = '价格3', inline = "price3")
+p3Color = input.color(color.blue, title = '', inline = "price3")
+
+enablePrice4 = input.bool(true, title = '开启', inline = 'price4')
+price4 = input.price(4300, title = '价格4', inline = "price4")
+p4Color = input.color(color.blue, title = '', inline = "price4")
+
+enablePrice5 = input.bool(true, title = '开启', inline = 'price5')
+price5 = input.price(0, title = '价格5', inline = "price5")
+p5Color = input.color(color.blue, title = '', inline = "price5")
+
+enablePrice6 = input.bool(true, title = '开启', inline = 'price6')
+price6 = input.price(0, title = '价格6', inline = "price6")
+p6Color = input.color(color.blue, title = '', inline = "price6")
+
+enablePrice7 = input.bool(true, title = '开启', inline = 'price7')
+price7 = input.price(0, title = '价格7', inline = "price7")
+p7Color = input.color(color.blue, title = '', inline = "price7")
+
+enablePrice8 = input.bool(true, title = '开启', inline = 'price8')
+price8 = input.price(0, title = '价格8', inline = "price8")
+p8Color = input.color(color.blue, title = '', inline = "price8")
+
+enablePrice9 = input.bool(true, title = '开启', inline = 'price9')
+price9 = input.price(0, title = '价格9', inline = "price9")
+p9Color = input.color(color.blue, title = '', inline = "price9")
+
+enablePrice10 = input.bool(true, title = '开启', inline = 'price10')
+price10 = input.price(0, title = '价格10', inline = "price10")
+p10Color = input.color(color.blue, title = '', inline = "price10")
+
+enablePrice11 = input.bool(true, title = '开启', inline = 'price11')
+price11 = input.price(0, title = '价格11', inline = "price11")
+p11Color = input.color(color.blue, title = '', inline = "price11")
+
+enablePrice12 = input.bool(true, title = '开启', inline = 'price12')
+price12 = input.price(0, title = '价格12', inline = "price12")
+p12Color = input.color(color.blue, title = '', inline = "price12")
+
+enablePrice13 = input.bool(true, title = '开启', inline = 'price13')
+price13 = input.price(0, title = '价格13', inline = "price13")
+p13Color = input.color(color.blue, title = '', inline = "price13")
+
+enablePrice14 = input.bool(true, title = '开启', inline = 'price14')
+price14 = input.price(0, title = '价格14', inline = "price14")
+p14Color = input.color(color.blue, title = '', inline = "price14")
+
+enablePrice15 = input.bool(true, title = '开启', inline = 'price15')
+price15 = input.price(0, title = '价格15', inline = "price15")
+p15Color = input.color(color.blue, title = '', inline = "price15")
+
+enablePrice16 = input.bool(true, title = '开启', inline = 'price16')
+price16 = input.price(0, title = '价格16', inline = "price16")
+p16Color = input.color(color.blue, title = '', inline = "price16")
+
+enablePrice17 = input.bool(true, title = '开启', inline = 'price17')
+price17 = input.price(0, title = '价格17', inline = "price17")
+p17Color = input.color(color.blue, title = '', inline = "price17")
+
+enablePrice18 = input.bool(true, title = '开启', inline = 'price18')
+price18 = input.price(0, title = '价格18', inline = "price18")
+p18Color = input.color(color.blue, title = '', inline = "price18")
+
+enablePrice19 = input.bool(true, title = '开启', inline = 'price19')
+price19 = input.price(0, title = '价格19', inline = "price19")
+p19Color = input.color(color.blue, title = '', inline = "price19")
+
+enablePrice20 = input.bool(true, title = '开启', inline = 'price20')
+price20 = input.price(0, title = '价格20', inline = "price20")
+p20Color = input.color(color.blue, title = '', inline = "price20")
+
+priceDelta = input.float(2, title = '信号价格区间偏离', minval = 0)
+entryDelta = input.float(1, title = "开仓距离", minval=0)
+stopDelta = input.float(3.6, title = '止损价格距离', minval = 0)
+
+fraGroup = '分型'
+enableFractal_5m = input.bool(true, title = '5m启用', group = fraGroup, inline = fraGroup)
+enableFractal = input.bool(true, title = '2m启用', group = fraGroup, inline = fraGroup)
+showFractal = input.bool(false, title = '显示分型信号', group = fraGroup, inline = fraGroup)
+
+pinbarGroup = 'pinbar'
+enablePinbar_5m = input.bool(true, title = '5m启用', group = pinbarGroup, inline = pinbarGroup)
+enablePinbar = input.bool(false, title = '2m启用', group = pinbarGroup, inline = pinbarGroup)
+showPinbar = input.bool(false, title = "显示pinbar信号", group = pinbarGroup, inline = pinbarGroup)
+r1 = input.float(0.7, title = "影线最小占比", step=0.1, group = pinbarGroup)
+r2 = input.float(0.2, title = "短影线最大占比", step=0.1, group = pinbarGroup)
+
+pinbarMoreGroup = 'pinbar more'
+enablePinbarMore_5m = input.bool(true, title = '5m启用', group = pinbarMoreGroup, inline = pinbarMoreGroup)
+enablePinbarMore = input.bool(false, title = '2m启用', group = pinbarMoreGroup, inline = pinbarMoreGroup)
+showPinbarMore = input.bool(false, title = "显示pinbar more信号", group = pinbarMoreGroup, inline = pinbarMoreGroup)
+moreR1 = input.float(0.5, title = "影线最小占比", step=0.1, group = pinbarMoreGroup)
+moreR2 = input.float(0.2, title = "短影线最大$", step=0.1, group = pinbarMoreGroup)
+
+insidebarGroup = 'insidebar'
+enableInsideBar_5m = input.bool(true, title = '5m启用', group = insidebarGroup, inline = insidebarGroup)
+enableInsideBar = input.bool(false, title = '2m启用', group = insidebarGroup, inline = insidebarGroup)
+showInsidebar = input.bool(false, title = "显示insidebar信号", group = insidebarGroup, inline = insidebarGroup)
+
+tunmoGroup = '吞没'
+enableTunmo_5m = input.bool(true, title = '5m启用', group = tunmoGroup, inline = tunmoGroup)
+enableTunmo = input.bool(false, title = '2m启用', group = tunmoGroup, inline = tunmoGroup)
+showTunmo = input.bool(false, title = "显示吞没信号", group = tunmoGroup, inline = tunmoGroup)
+useTunmo3 = input.bool(true, title = "启用3k吞没", group = tunmoGroup)
+
+debugGroup = '调试'
+showSignal5m = input.bool(false, title = '显示5分钟信号', group = debugGroup)
+showSignal = input.bool(false, title = '显示共振信号', group = debugGroup)
+
+longSideOn = strategySide == '看多' or strategySide == '自动'
+shortSideOn = strategySide == '看空' or strategySide == '自动'
+
+timeStartfilter = time_close > startTime
+minPeriodSec = timeframe.in_seconds(timeframe.period)
+
+openEndTime = startTime + math.round(openLastBars * minPeriodSec * 1000)
+timeEndFilter = time <= openEndTime
+timeFilter = timeStartfilter and timeEndFilter
+
+// 记录所有开启且大于0的价格
+var prices = array.new<float>()
+if barstate.isfirst
+    if enablePrice1 and price1 > 0
+        prices.push(price1)
+    if enablePrice2 and price2 > 0
+        prices.push(price2)
+    if enablePrice3 and price3 > 0
+        prices.push(price3)
+    if enablePrice4 and price4 > 0
+        prices.push(price4)
+    if enablePrice5 and price5 > 0
+        prices.push(price5)
+    if enablePrice6 and price6 > 0
+        prices.push(price6)
+    if enablePrice7 and price7 > 0
+        prices.push(price7)
+    if enablePrice8 and price8 > 0
+        prices.push(price8)
+    if enablePrice9 and price9 > 0
+        prices.push(price9)
+    if enablePrice10 and price10 > 0
+        prices.push(price10)
+    if enablePrice11 and price11 > 0
+        prices.push(price11)
+    if enablePrice12 and price12 > 0
+        prices.push(price12)
+    if enablePrice13 and price13 > 0
+        prices.push(price13)
+    if enablePrice14 and price14 > 0
+        prices.push(price14)
+    if enablePrice15 and price15 > 0
+        prices.push(price15)
+    if enablePrice16 and price16 > 0
+        prices.push(price16)
+    if enablePrice17 and price17 > 0
+        prices.push(price17)
+    if enablePrice18 and price18 > 0
+        prices.push(price18)
+    if enablePrice19 and price19 > 0
+        prices.push(price19)
+    if enablePrice20 and price20 > 0
+        prices.push(price20)
+    // 将价格从小到大排列
+    array.sort(prices, order.ascending)
+
+var line line1 = na
+if enablePrice1 and na(line1) and price1 > 0
+    line1 := line.new(startTime, price1, openEndTime, price1, xloc.bar_time, color = p1Color, width = 2)
+
+var line line2 = na
+if enablePrice2 and na(line2) and price2 > 0
+    line2 := line.new(startTime, price2, openEndTime, price2, xloc.bar_time, color = p2Color, width = 2)
+
+var line line3 = na
+if enablePrice3 and na(line3) and price3 > 0
+    line3 := line.new(startTime, price3, openEndTime, price3, xloc.bar_time, color = p3Color, width = 2)
+
+var line line4 = na
+if enablePrice4 and na(line4) and price4 > 0
+    line4 := line.new(startTime, price4, openEndTime, price4, xloc.bar_time, color = p4Color, width = 2)
+
+var line line5 = na
+if enablePrice5 and na(line5) and price5 > 0
+    line5 := line.new(startTime, price5, openEndTime, price5, xloc.bar_time, color = p5Color, width = 2)
+
+var line line6 = na
+if enablePrice6 and na(line6) and price6 > 0
+    line6 := line.new(startTime, price6, openEndTime, price6, xloc.bar_time, color = p6Color, width = 2)
+
+var line line7 = na
+if enablePrice7 and na(line7) and price7 > 0
+    line7 := line.new(startTime, price7, openEndTime, price7, xloc.bar_time, color = p7Color, width = 2)
+
+var line line8 = na
+if enablePrice8 and na(line8) and price8 > 0
+    line8 := line.new(startTime, price8, openEndTime, price8, xloc.bar_time, color = p8Color, width = 2)
+
+var line line9 = na
+if enablePrice9 and na(line9) and price9 > 0
+    line9 := line.new(startTime, price9, openEndTime, price9, xloc.bar_time, color = p9Color, width = 2)
+
+var line line10 = na
+if enablePrice10 and na(line10) and price10 > 0
+    line10 := line.new(startTime, price10, openEndTime, price10, xloc.bar_time, color = p10Color, width = 2)
+
+var line line11 = na
+if enablePrice11 and na(line11) and price11 > 0
+    line11 := line.new(startTime, price11, openEndTime, price11, xloc.bar_time, color = p11Color, width = 2)
+
+var line line12 = na
+if enablePrice12 and na(line12) and price12 > 0
+    line12 := line.new(startTime, price12, openEndTime, price12, xloc.bar_time, color = p12Color, width = 2)
+
+var line line13 = na
+if enablePrice13 and na(line13) and price13 > 0
+    line13 := line.new(startTime, price13, openEndTime, price13, xloc.bar_time, color = p13Color, width = 2)
+
+var line line14 = na
+if enablePrice14 and na(line14) and price14 > 0
+    line14 := line.new(startTime, price14, openEndTime, price14, xloc.bar_time, color = p14Color, width = 2)
+
+var line line15 = na
+if enablePrice15 and na(line15) and price15 > 0
+    line15 := line.new(startTime, price15, openEndTime, price15, xloc.bar_time, color = p15Color, width = 2)
+
+var line line16 = na
+if enablePrice16 and na(line16) and price16 > 0
+    line16 := line.new(startTime, price16, openEndTime, price16, xloc.bar_time, color = p16Color, width = 2)
+
+var line line17 = na
+if enablePrice17 and na(line17) and price17 > 0
+    line17 := line.new(startTime, price17, openEndTime, price17, xloc.bar_time, color = p17Color, width = 2)
+
+var line line18 = na
+if enablePrice18 and na(line18) and price18 > 0
+    line18 := line.new(startTime, price18, openEndTime, price18, xloc.bar_time, color = p18Color, width = 2)
+
+var line line19 = na
+if enablePrice19 and na(line19) and price19 > 0
+    line19 := line.new(startTime, price19, openEndTime, price19, xloc.bar_time, color = p19Color, width = 2)
+
+var line line20 = na
+if enablePrice20 and na(line20) and price20 > 0
+    line20 := line.new(startTime, price20, openEndTime, price20, xloc.bar_time, color = p20Color, width = 2)
+
+bodyHight = math.abs(close - open)
+// 与阴阳线方向无关：实体底部向上1/3 >= 看多价格，表示至少2/3实体在该价格上方。
+priceFilterLong = math.min(open, close) + bodyHight / 3
+// 实体顶部向下1/3 <= 看空价格，表示至少2/3实体在该价格下方。
+priceFilterShort = math.max(open, close) - bodyHight / 3
+
+[priceFilterLong30, priceFilterShort30, timeClose30] = request.security('', '30', [priceFilterLong, priceFilterShort, time_close], lookahead = barmerge.lookahead_off)
+// 上一根已收盘4小时K线；[1]配合lookahead_on，保持历史与实时的更新时机一致。
+[priceFilterLong4h_1, priceFilterShort4h_1] = request.security('', '240', [priceFilterLong[1], priceFilterShort[1]], lookahead = barmerge.lookahead_on)
+// 2分钟K线确认收盘，且结束时间与30分钟K线相同时，才更新价格线。
+confirmed30 = barstate.isconfirmed and time_close == timeClose30
+
+// 保存上下方价格线，直到下一次30分钟收盘更新；有效期外清空。
+var int longPriceIndex = -1
+var float longPrice = 0.0
+var int shortPriceIndex = -1
+var float shortPrice = 0.0
+if confirmed30 or not timeFilter
+    longPriceIndex := -1
+    longPrice := 0.0
+    shortPriceIndex := -1
+    shortPrice := 0.0
+    if timeFilter
+        for [index, value] in prices
+            if priceFilterLong30 >= value
+                longPriceIndex := index
+                longPrice := value
+            if shortPrice <= 0 and priceFilterShort30 <= value
+                shortPriceIndex := index
+                shortPrice := value
+
+longPriceChanged = ta.change(longPrice) != 0
+shortPriceChanged = ta.change(shortPrice) != 0
+
+// 计算看多和看空的价格区间
+float longPriceMin = na
+float longPriceMax = na
+float shortPriceMin = na
+float shortPriceMax = na
+
+if longPrice != shortPrice
+    if longPrice > 0
+        longPriceMin := longPrice - priceDelta
+        longPriceMax := longPrice + priceDelta
+    if shortPrice > 0
+        shortPriceMin := shortPrice - priceDelta
+        shortPriceMax := shortPrice + priceDelta
+
+lp1 = plot(longPriceMin, display = display.none)
+lp2 = plot(longPriceMax, display = display.none)
+fill(lp1, lp2, color=color.new(color.green, 80))
+
+sp1 = plot(shortPriceMin, display = display.none)
+sp2 = plot(shortPriceMax, display = display.none)
+fill(sp1, sp2, color=color.new(color.red, 80))
+
+// 单根 K 线实体穿过关键价格
+crossBelowSupport = open > longPrice and close < longPrice
+crossAboveResistance = open < shortPrice and close > shortPrice
+bsCrossBelowSupport = ta.barssince(crossBelowSupport)
+bsCrossAboveResistance = ta.barssince(crossAboveResistance)
+
+// [1] 取上一根已收盘5分钟K线的值；配合 lookahead_on，避免当前未收盘数据重绘和历史前视。
+[bsCrossBelowSupport_5m, bsCrossAboveResistance_5m] = request.security(syminfo.tickerid, '5', [bsCrossBelowSupport[1], bsCrossAboveResistance[1]], lookahead = barmerge.lookahead_on)
+
+// plot(longPrice > 0 ? longPrice : na, color=color.green)
+// plot(shortPrice > 0 ? shortPrice : na, color=color.red)
+
+// body = math.abs(open - close)
+// isUp = close > open
+// isDown = close < open
+
+// donwLV = body < body[1] and body[1] < body[2] and isDown and isDown[1] and isDown[2]
+// upLV = body < body[1] and body[1] < body[2] and isUp and isUp[1] and isUp[2]
+
+// // bgcolor(donwLV ? color.new(color.red, 90) : na)
+// // bgcolor(upLV ? color.new(color.green, 90) : na)
+
+// longCondition = donwLV and low > price1 and low - price1 < 2
+// if (longCondition)
+//     strategy.entry("long", strategy.long)
+
+// shortCondition = upLV and high < price2 and price2 - high < 2
+// if (shortCondition)
+//     strategy.close("long")
+upBar = close > open
+downBar = close < open
+
+// 顶底分型
+fractalTop = high[1] > high[2] and low[1] > low[2] and high < high[1] and low < low[1]  and close < open[2] and downBar and close[1] > open[2]// and upBar[2] 
+fractalBottom = high[1] < high[2] and low[1] < low[2] and high > high[1] and low > low[1] and close > open[2] and upBar and close[1] < open[2] //and downBar[2]
+bgcolor(showFractal and fractalTop ? color.new(color.red, 70) : na)
+bgcolor(showFractal and fractalBottom ? color.new(color.green, 70) : na)
+// 穿过关键价格后出现顶/底分型
+crossFractalTop = fractalTop and bsCrossAboveResistance < 3
+crossFractalBottom = fractalBottom and bsCrossBelowSupport < 3
+bsCrossFractalTop = ta.barssince(crossFractalTop)
+bsCrossFractalBottom = ta.barssince(crossFractalBottom)
+
+bgcolor(crossFractalTop ? color.new(#d400a6, 60) : na)
+bgcolor(crossFractalBottom ? color.new(#55d400, 60) : na)
+
+bodyUpper = math.max(close, open)
+bodyLower = math.min(close, open)
+totalRange = high - low
+upperShadow = high - bodyUpper
+lowerShadow = bodyLower - low
+// 上下影线占用的比例
+upperShadowRatio = totalRange == 0 ? 0 : upperShadow / totalRange
+lowerShadowRatio = totalRange == 0 ? 0 : lowerShadow / totalRange
+//pinbar, 需要同时有上下影线
+pinbarUp = upperShadowRatio > 0 and lowerShadowRatio > r1 and upperShadowRatio < r2
+pinbarDown = lowerShadowRatio > 0 and upperShadowRatio > r1 and lowerShadowRatio < r2
+bgcolor(showPinbar and pinbarUp ? color.new(color.green, 70) : na)
+bgcolor(showPinbar and pinbarDown ? color.new(color.red, 70) : na)
+// pinbar more
+pinbarMore = upperShadow < moreR2 and lowerShadowRatio > moreR1
+bgcolor(showPinbarMore and pinbarMore ? color.new(color.blue, 70) : na)
+
+insideBar = high[1] <= high[2] and low[1] >= low[2] and bodyUpper[1] <= bodyUpper[2] and bodyLower[1] >= bodyLower[2]
+//insidebar, 内含k线然后突破
+bullishInsideBar = insideBar and close > bodyUpper[2]
+bearishInsideBar = insideBar and close < bodyLower[2]
+bgcolor(showInsidebar and bullishInsideBar ? color.new(color.green, 70) : na)
+bgcolor(showInsidebar and bearishInsideBar ? color.new(color.red, 70) : na)
+// 吞没
+tumoLongTwoBars = downBar[1] and upBar and close[1] >= open and open[1] <= close
+tumoLongThreeBars = useTunmo3 and downBar[2] and upBar[1] and upBar and open[1] <= close[3] and close > open[2]
+tumoLong = tumoLongTwoBars or tumoLongThreeBars
+tumoShortTwoBars = upBar[1] and downBar and open >= close[1] and close < open[1]
+tumoShortThreeBars = useTunmo3 and upBar[2] and downBar[1] and downBar and open[1] >= close[3] and close < open[2]
+tumoShort = tumoShortTwoBars or tumoShortThreeBars
+
+bgcolor(showTunmo and tumoLong ? color.new(color.green, 70) : na)
+bgcolor(showTunmo and tumoShort ? color.new(color.red, 70) : na)
+
+// 在请求周期内计算参与共振的形态极值。分型的极值在中间 K 线。
+float longPatternLow = if bullishInsideBar or tumoLongThreeBars
+    math.min(low, low[1], low[2])
+else if fractalBottom or tumoLongTwoBars
+    math.min(low, low[1])
+else
+    low
+
+float shortPatternHigh = if bearishInsideBar or tumoShortThreeBars
+    math.max(high, high[1], high[2])
+else if fractalTop or tumoShortTwoBars
+    math.max(high, high[1])
+else
+    high
+
+isInLongPirce = not (high < longPriceMin) and not (low > longPriceMax) and longPriceIndex >= 0
+isInShortPrice = not (high < shortPriceMin) and not (low > shortPriceMax) and shortPriceIndex >= 0
+
+// 只使用上一根已经收盘的5分钟K线，避免实时信号与历史回测不一致
+[fractalTop_5m, fractalBottom_5m, pinbarUp_5m, pinbarDown_5m, pinbarMore_5m, bullishInsideBar_5m, bearishInsideBar_5m, tumoLong_5m, tumoShort_5m, isInLongPirce_5m, isInShortPrice_5m, timeClose_5m] = request.security(syminfo.tickerid, '5',
+  [fractalTop[1], fractalBottom[1], pinbarUp[1], pinbarDown[1], pinbarMore[1], bullishInsideBar[1], bearishInsideBar[1], tumoLong[1], tumoShort[1], isInLongPirce[1], isInShortPrice[1], time_close], lookahead = barmerge.lookahead_on)
+
+[fractalTop_15m, fractalBottom_15m, pinbarUp_15m, pinbarDown_15m, pinbarMore_15m, bullishInsideBar_15m, bearishInsideBar_15m, tumoLong_15m, tumoShort_15m, time_close_15] = request.security(syminfo.tickerid, '15',
+  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close], lookahead = barmerge.lookahead_on)
+
+[fractalTop_30m, fractalBottom_30m, pinbarUp_30m, pinbarDown_30m, pinbarMore_30m, bullishInsideBar_30m, bearishInsideBar_30m, tumoLong_30m, tumoShort_30m, time_close_30, longPatternLow_30m, shortPatternHigh_30m] = request.security(syminfo.tickerid, '30',
+  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close, longPatternLow, shortPatternHigh], lookahead = barmerge.lookahead_on)
+
+[fractalTop_1h, fractalBottom_1h, pinbarUp_1h, pinbarDown_1h, pinbarMore_1h, bullishInsideBar_1h, bearishInsideBar_1h, tumoLong_1h, tumoShort_1h, time_close_1h, longPatternLow_1h, shortPatternHigh_1h] = request.security(syminfo.tickerid, '60',
+  [fractalTop, fractalBottom, pinbarUp, pinbarDown, pinbarMore, bullishInsideBar, bearishInsideBar, tumoLong, tumoShort, time_close, longPatternLow, shortPatternHigh], lookahead = barmerge.lookahead_on)
+
+isClose_15 = time_close == time_close_15
+isClose_30 = time_close == time_close_30
+isClose_1h = time_close == time_close_1h
+
+long30_3k = fractalBottom_30m or bullishInsideBar_30m or tumoLong_30m
+long30_1k = pinbarUp_30m or pinbarMore_30m
+short30_3k = fractalTop_30m or bearishInsideBar_30m or tumoShort_30m
+short30_1k = pinbarDown_30m or pinbarMore_30m
+// 30m 形态收盘时回看 2m 穿价后的顶/底分型
+longSignal_1 = barstate.isconfirmed and longSideOn and time_close == time_close_30 and ((long30_3k and bsCrossFractalBottom < 36) or (long30_1k and bsCrossFractalBottom < 6))
+shortSignal_1 = barstate.isconfirmed and shortSideOn and time_close == time_close_30 and ((short30_3k and bsCrossFractalTop < 36) or (short30_1k and bsCrossFractalTop < 6))
+
+long15 = fractalBottom_15m or pinbarUp_15m or pinbarMore_15m or bullishInsideBar_15m or tumoLong_15m
+long30 = fractalBottom_30m or pinbarUp_30m or pinbarMore_30m or bullishInsideBar_30m or tumoLong_30m
+long1h = fractalBottom_1h or pinbarUp_1h or pinbarMore_1h or bullishInsideBar_1h or tumoLong_1h
+short15 = fractalTop_15m or pinbarDown_15m or pinbarMore_15m or bearishInsideBar_15m or tumoShort_15m
+short30 = fractalTop_30m or pinbarDown_30m or pinbarMore_30m or bearishInsideBar_30m or tumoShort_30m
+short1h = fractalTop_1h or pinbarDown_1h or pinbarMore_1h or bearishInsideBar_1h or tumoShort_1h
+// 30分钟和1h共振
+long_gz_30_1h = barstate.isconfirmed and isClose_30 and isClose_1h and long30 and long1h
+short_gz_30_1h = barstate.isconfirmed and isClose_30 and isClose_1h and short30 and short1h
+// 15分钟和30分钟同时收盘共振
+long_gz_15_30 = barstate.isconfirmed and isClose_15 and isClose_30 and long15 and long30
+short_gz_15_30 = barstate.isconfirmed and isClose_15 and isClose_30 and short15 and short30
+// 15分钟和1h同时收盘共振
+long_gz_15_1h = barstate.isconfirmed and isClose_15 and isClose_1h and long15 and long1h
+short_gz_15_1h = barstate.isconfirmed and isClose_15 and isClose_1h and short15 and short1h
+
+// 按最大周期分组，用于匹配此前的小周期入场信号。
+long_gz_30m = long_gz_15_30
+long_gz_1h = long_gz_15_1h or long_gz_30_1h
+// long_gz = long_gz_30m or long_gz_1h
+short_gz_30m = short_gz_15_30
+short_gz_1h = short_gz_15_1h or short_gz_30_1h
+// short_gz = short_gz_30m or short_gz_1h
+
+var gzpriceLong = 0.0
+var gzpriceShort = 0.0
+bs_long_gz_30_1h = ta.barssince(long_gz_30_1h)
+bs_short_gz_30_1h = ta.barssince(short_gz_30_1h)
+lastLongGzLow = ta.valuewhen(long_gz_30_1h, math.min(longPatternLow_30m, longPatternLow_1h), 0)
+lastShortGzHigh = ta.valuewhen(short_gz_30_1h, math.max(shortPatternHigh_30m, shortPatternHigh_1h), 0)
+
+// 上一根已收盘4小时K线至少2/3实体在当前有效看多价格上方，不要求确认晚于共振。
+longSignalGz = barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and lastLongGzLow < longPrice
+shortSignalGz = barstate.isconfirmed and shortSideOn and shortPrice > 0 and bs_short_gz_30_1h <= 8 * 60 / 2 and priceFilterShort4h_1 <= shortPrice and lastShortGzHigh > shortPrice
+
+fractalBottomSignal = enableFractal and fractalBottom
+fractalTopSignal = enableFractal and fractalTop
+
+pinbarUpSignal = enablePinbar and pinbarUp
+pinbarDownSignal = enablePinbar and pinbarDown
+
+pinbarMoreSignal = enablePinbarMore and pinbarMore
+
+bullishInsideBarSignal = enableInsideBar and bullishInsideBar
+bearishInsideBarSignal = enableInsideBar and bearishInsideBar
+
+tumoLongSignal = enableTunmo and tumoLong
+tumoShortSignal = enableTunmo and tumoShort
+// 当前形态描述；多个形态同时成立时，沿用下面的优先级。
+longMsg1 = '5m'
+if enableFractal_5m and fractalBottom_5m
+    longMsg1 += '底分型'
+else if enablePinbar_5m and pinbarUp_5m
+    longMsg1 += 'PB'
+else if enablePinbarMore_5m and pinbarMore_5m
+    longMsg1 += 'PBM'
+else if enableInsideBar_5m and bullishInsideBar_5m
+    longMsg1 += 'IB'
+else if enableTunmo_5m and tumoLong_5m
+    longMsg1 += '吞没'
+
+longMsg2 = str.tostring(timeframe.period)
+if enableFractal and fractalBottom
+    longMsg2 += '底分型'
+else if enablePinbar and pinbarUp
+    longMsg2 += 'PB'
+else if enablePinbarMore and pinbarMore
+    longMsg2 += 'PBM'
+else if enableInsideBar and bullishInsideBar
+    longMsg2 += 'IB'
+else if enableTunmo and tumoLong
+    longMsg2 += '吞没'
+
+shortMsg1 = '5m'
+if enableFractal_5m and fractalTop_5m
+    shortMsg1 += '顶分型'
+else if enablePinbar_5m and pinbarDown_5m
+    shortMsg1 += 'PB'
+else if enablePinbarMore_5m and pinbarMore_5m
+    shortMsg1 += 'PBM'
+else if enableInsideBar_5m and bearishInsideBar_5m
+    shortMsg1 += 'IB'
+else if enableTunmo_5m and tumoShort_5m
+    shortMsg1 += '吞没'
+
+shortMsg2 = str.tostring(timeframe.period)
+if enableFractal and fractalTop
+    shortMsg2 += '顶分型'
+else if enablePinbar and pinbarDown
+    shortMsg2 += 'PB'
+else if enablePinbarMore and pinbarMore
+    shortMsg2 += 'PBM'
+else if enableInsideBar and bearishInsideBar
+    shortMsg2 += 'IB'
+else if enableTunmo and tumoShort
+    shortMsg2 += '吞没'
+// 生成信号,5m与2m共振
+long_5m = isInLongPirce_5m and ((enableFractal_5m and fractalBottom_5m) or (enablePinbar_5m and pinbarUp_5m) or (enablePinbarMore_5m and pinbarMore_5m) or (enableInsideBar_5m and bullishInsideBar_5m) or (enableTunmo_5m and tumoLong_5m))
+bsLong_5m = ta.barssince(long_5m)
+long_2m = isInLongPirce and (fractalBottomSignal or pinbarUpSignal or pinbarMoreSignal or bullishInsideBarSignal or tumoLongSignal)
+// 5分钟最近跌穿支撑，且 5分钟和2分钟共振
+longSignal = longSideOn and bsCrossBelowSupport_5m < 5 and bsLong_5m <= 3 and long_2m
+
+short_5m = isInShortPrice_5m and ((enableFractal_5m and fractalTop_5m) or (enablePinbar_5m and pinbarDown_5m) or (enablePinbarMore_5m and pinbarMore_5m) or (enableInsideBar_5m and bearishInsideBar_5m) or (enableTunmo_5m and tumoShort_5m))
+short_2m = isInShortPrice and (fractalTopSignal or pinbarDownSignal or pinbarMoreSignal or bearishInsideBarSignal or tumoShortSignal)
+bsShort_5m = ta.barssince(short_5m)
+// 5分钟最近涨穿阻力，且 5分钟和2分钟共振
+shortSignal = shortSideOn and bsCrossAboveResistance_5m < 5 and bsShort_5m <= 3 and short_2m
+
+// 共振收盘确认时回看原入场信号；两组分别按最大周期的3根K线取范围，含边界。
+// longSignalGz / shortSignalGz 作为额外入场条件，直接进入后续价格触发流程。
+gz30LookbackBars = 45 // 多空共用；45根2分钟K线，连续交易时为90分钟。
+gz1hLookbackBars = 90 // 多空共用；90根2分钟K线，连续交易时为3小时。
+rawEntryLongSignal = barstate.isconfirmed and (longSignal or longSignal_1)
+bsRawEntryLongSignal = ta.barssince(rawEntryLongSignal)
+entryLongSignal = longSignalGz or (long_gz_30m and bsRawEntryLongSignal <= gz30LookbackBars) or (long_gz_1h and bsRawEntryLongSignal <= gz1hLookbackBars)
+rawEntryShortSignal = barstate.isconfirmed and (shortSignal or shortSignal_1)
+bsRawEntryShortSignal = ta.barssince(rawEntryShortSignal)
+entryShortSignal = shortSignalGz or (short_gz_30m and bsRawEntryShortSignal <= gz30LookbackBars) or (short_gz_1h and bsRawEntryShortSignal <= gz1hLookbackBars)
+
+// 与 barssince 使用同一个有效信号，保存最近一次5分钟信号的形态。
+var string lastLong5mMsg = na
+var string lastShort5mMsg = na
+if long_5m
+    lastLong5mMsg := longMsg1
+if short_5m
+    lastShort5mMsg := shortMsg1
+
+// 收盘后的历史值与 longSignal[1] / shortSignal[1] 对应。
+longSignalMsg = longSignal ? str.format('{0}+{1}', lastLong5mMsg, longMsg2) : na
+shortSignalMsg = shortSignal ? str.format('{0}+{1}', lastShort5mMsg, shortMsg2) : na
+
+// 保存最近一次已收盘候选信号的说明；新增共振条件成立时优先使用其专属说明。
+rawEntryLongSignalMsg = longSignal ? longSignalMsg : longSignal_1 ? '30m形态+2m跌穿支撑后底分型' : na
+var string lastRawEntryLongSignalMsg = na
+if rawEntryLongSignal
+    lastRawEntryLongSignalMsg := rawEntryLongSignalMsg
+entryLongSignalMsg = entryLongSignal ? (longSignalGz ? '30m+1h多头共振+4h站上价格线' : lastRawEntryLongSignalMsg) : na
+rawEntryShortSignalMsg = shortSignal ? shortSignalMsg : shortSignal_1 ? '30m形态+2m涨穿阻力后顶分型' : na
+var string lastRawEntryShortSignalMsg = na
+if rawEntryShortSignal
+    lastRawEntryShortSignalMsg := rawEntryShortSignalMsg
+entryShortSignalMsg = entryShortSignal ? (shortSignalGz ? '30m+1h空头共振+4h站下价格线' : lastRawEntryShortSignalMsg) : na
+
+bgcolor(color = (showSignal5m and longSideOn and long_5m) ? color.new(color.white, 80) : na, title = '5m long')
+bgcolor(color = (showSignal5m and shortSideOn and short_5m) ? color.new(color.orange, 80) : na, title = '5m short')
+bgcolor(color = (showSignal and longSideOn and longSignal) ? color.new(color.green, 80) : na, title = 'long signal')
+bgcolor(color = (showSignal and shortSideOn and shortSignal) ? color.new(color.red, 80) : na, title = 'short signal')
+
+plot(bsLong_5m, title = 'bsLong_5m', display = display.data_window)
+plot(bsShort_5m, title = 'bsShort_5m', display = display.data_window)
+
+hasLongPos = strategy.position_size > 0
+hasShortPos = strategy.position_size < 0
+posAbs = math.abs(strategy.position_size)
+
+lastEntryComment = strategy.opentrades.entry_comment(strategy.opentrades - 1)
+lastCloseComment = strategy.closedtrades.exit_comment(strategy.closedtrades - 1)
+
+barsSinceLastEntry() =>
+    strategy.opentrades > 0 ? bar_index - strategy.opentrades.entry_bar_index(strategy.opentrades - 1) : na
+
+barsSinceLastClose() =>
+    strategy.closedtrades > 0 ? bar_index - strategy.closedtrades.exit_bar_index(strategy.closedtrades - 1) : na
+
+bsLastEntry = barsSinceLastEntry()
+
+// 按基准价格分别记录多空使用情况；提交订单即占用额度，平仓或切换水平不重置。
+// varip 保留实时 K 线内的更新，防止后续 tick 重复提交。
+varip longUsed = map.new<float, bool>()
+varip shortUsed = map.new<float, bool>()
+canLongAtPrice = longPrice > 0 and not longUsed.contains(longPrice)
+canShortAtPrice = shortPrice > 0 and not shortUsed.contains(shortPrice)
+
+varip float longEntryPrice = na
+varip float shortEntryPrice = na
+// 与待开仓价格一起锁定，避免等待期间的新形态覆盖开仓依据。
+varip string longEntryMsg = na
+varip string shortEntryMsg = na
+
+if hasLongPos or not canLongAtPrice
+    longEntryPrice := na
+    longEntryMsg := na
+else
+    // 2分钟信号刚收盘
+    if entryLongSignal[1]
+        if na(longEntryPrice)
+            longEntryPrice := longPrice + entryDelta
+            longEntryMsg := entryLongSignalMsg[1]
+    // 支撑线发生了变化, 应该重置
+    if longPriceChanged
+        longEntryPrice := na
+        longEntryMsg := na
+
+if hasShortPos or not canShortAtPrice
+    shortEntryPrice := na
+    shortEntryMsg := na
+else
+    if entryShortSignal[1]
+        if na(shortEntryPrice)
+            shortEntryPrice := shortPrice - entryDelta
+            shortEntryMsg := entryShortSignalMsg[1]
+    // 压力线发生了变化, 应该重置
+    if shortPriceChanged
+        shortEntryPrice := na
+        shortEntryMsg := na
+
+entryLong = false
+entryShort = false
+
+if not na(longEntryPrice)
+    if low < longEntryPrice
+        entryLong := true
+
+if not na(shortEntryPrice)
+    if high > shortEntryPrice
+        entryShort := true
+
+varip float longStopPrice = na // 多头保护性止损价格
+varip float shortStopPrice = na // 空头保护性止损价格
+varip float longTargetPrice = na // 多头止盈价格
+varip float shortTargetPrice = na // 空头止盈价格
+
+closeLong = false
+closeShort = false
+
+if not hasLongPos
+    longStopPrice := na
+    longTargetPrice := na
+
+if  not hasShortPos
+    shortStopPrice := na
+    shortTargetPrice := na
+
+var stopLossMsg = '__STOPLOSS'
+
+hh = ta.highest(high, 3)
+ll = ta.lowest(low, 3)
+
+if longSideOn and hasLongPos
+    if longTargetPrice > 0 and high >= longTargetPrice
+        reduceMsg = '多头止盈'
+        strategy.close('long', comment = reduceMsg, qty = posSize)
+
+if shortSideOn and hasShortPos
+    if shortTargetPrice > 0 and low <= shortTargetPrice
+        reduceMsg = '空头止盈'
+        strategy.close('short', comment = reduceMsg, qty = posSize)
+
+
+if longSideOn and not hasLongPos and entryLong and canLongAtPrice
+    strategy.order(id = 'long', qty = posSize, direction = strategy.long, comment = str.format('开仓:{0}', longEntryMsg), alert_message = longEntryMsg, oca_name = 'new', oca_type = strategy.oca.cancel)
+    longUsed.put(longPrice, true)
+    longStopPrice := close - stopDelta
+    longTargetPrice := shortPriceMin
+    // 开仓时同时创建保护性止损订单，由订单生效后的价格触发。
+    strategy.exit(id = 'long-stop', from_entry = 'long', stop = longStopPrice, comment = '损', alert_message = stopLossMsg)
+
+if shortSideOn and not hasShortPos and entryShort and canShortAtPrice
+    strategy.order(id = 'short', qty = posSize, direction = strategy.short, comment = str.format('开仓:{0}', shortEntryMsg), alert_message = shortEntryMsg, oca_name = 'new', oca_type = strategy.oca.cancel)
+    shortUsed.put(shortPrice, true)
+    shortStopPrice := close + stopDelta
+    shortTargetPrice := longPriceMax
+    // 开仓时同时创建保护性止损订单，由订单生效后的价格触发。
+    strategy.exit(id = 'short-stop', from_entry = 'short', stop = shortStopPrice, comment = '损', alert_message = stopLossMsg)
