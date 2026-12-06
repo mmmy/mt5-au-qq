@@ -359,8 +359,6 @@ bgcolor(showFractal and fractalBottom ? color.new(color.green, 70) : na)
 // 穿过关键价格后出现顶/底分型
 crossFractalTop = fractalTop and bsCrossAboveResistance < 3
 crossFractalBottom = fractalBottom and bsCrossBelowSupport < 3
-bsCrossFractalTop = ta.barssince(crossFractalTop)
-bsCrossFractalBottom = ta.barssince(crossFractalBottom)
 
 bgcolor(crossFractalTop ? color.new(#d400a6, 60) : na)
 bgcolor(crossFractalBottom ? color.new(#55d400, 60) : na)
@@ -433,14 +431,6 @@ isInShortPrice = not (high < shortPriceMin) and not (low > shortPriceMax) and sh
 isClose_15 = time_close == time_close_15
 isClose_30 = time_close == time_close_30
 isClose_1h = time_close == time_close_1h
-
-long30_3k = fractalBottom_30m or bullishInsideBar_30m or tumoLong_30m
-long30_1k = pinbarUp_30m or pinbarMore_30m
-short30_3k = fractalTop_30m or bearishInsideBar_30m or tumoShort_30m
-short30_1k = pinbarDown_30m or pinbarMore_30m
-// 30m 形态收盘时回看 2m 穿价后的顶/底分型
-longSignal_1 = barstate.isconfirmed and longSideOn and time_close == time_close_30 and ((long30_3k and bsCrossFractalBottom < 36) or (long30_1k and bsCrossFractalBottom < 6))
-shortSignal_1 = barstate.isconfirmed and shortSideOn and time_close == time_close_30 and ((short30_3k and bsCrossFractalTop < 36) or (short30_1k and bsCrossFractalTop < 6))
 
 long15 = fractalBottom_15m or pinbarUp_15m or pinbarMore_15m or bullishInsideBar_15m or tumoLong_15m
 long30 = fractalBottom_30m or pinbarUp_30m or pinbarMore_30m or bullishInsideBar_30m or tumoLong_30m
@@ -555,10 +545,10 @@ shortSignal = shortSideOn and bsCrossAboveResistance_5m < 5 and bsShort_5m <= 3 
 // longSignalGz / shortSignalGz 作为额外入场条件，直接进入后续价格触发流程。
 gz30LookbackBars = 45 // 多空共用；45根2分钟K线，连续交易时为90分钟。
 gz1hLookbackBars = 90 // 多空共用；90根2分钟K线，连续交易时为3小时。
-rawEntryLongSignal = barstate.isconfirmed and (longSignal or longSignal_1)
+rawEntryLongSignal = barstate.isconfirmed and longSignal
 bsRawEntryLongSignal = ta.barssince(rawEntryLongSignal)
 entryLongSignal = longSignalGz or (long_gz_30m and bsRawEntryLongSignal <= gz30LookbackBars) or (long_gz_1h and bsRawEntryLongSignal <= gz1hLookbackBars)
-rawEntryShortSignal = barstate.isconfirmed and (shortSignal or shortSignal_1)
+rawEntryShortSignal = barstate.isconfirmed and shortSignal
 bsRawEntryShortSignal = ta.barssince(rawEntryShortSignal)
 entryShortSignal = shortSignalGz or (short_gz_30m and bsRawEntryShortSignal <= gz30LookbackBars) or (short_gz_1h and bsRawEntryShortSignal <= gz1hLookbackBars)
 
@@ -575,15 +565,13 @@ longSignalMsg = longSignal ? str.format('{0}+{1}', lastLong5mMsg, longMsg2) : na
 shortSignalMsg = shortSignal ? str.format('{0}+{1}', lastShort5mMsg, shortMsg2) : na
 
 // 保存最近一次已收盘候选信号的说明；新增共振条件成立时优先使用其专属说明。
-rawEntryLongSignalMsg = longSignal ? longSignalMsg : longSignal_1 ? '30m形态+2m跌穿支撑后底分型' : na
 var string lastRawEntryLongSignalMsg = na
 if rawEntryLongSignal
-    lastRawEntryLongSignalMsg := rawEntryLongSignalMsg
+    lastRawEntryLongSignalMsg := longSignalMsg
 entryLongSignalMsg = entryLongSignal ? (longSignalGz ? '30m+1h多头共振+4h站上价格线' : lastRawEntryLongSignalMsg) : na
-rawEntryShortSignalMsg = shortSignal ? shortSignalMsg : shortSignal_1 ? '30m形态+2m涨穿阻力后顶分型' : na
 var string lastRawEntryShortSignalMsg = na
 if rawEntryShortSignal
-    lastRawEntryShortSignalMsg := rawEntryShortSignalMsg
+    lastRawEntryShortSignalMsg := shortSignalMsg
 entryShortSignalMsg = entryShortSignal ? (shortSignalGz ? '30m+1h空头共振+4h站下价格线' : lastRawEntryShortSignalMsg) : na
 
 bgcolor(color = (showSignal5m and longSideOn and long_5m) ? color.new(color.white, 80) : na, title = '5m long')
