@@ -551,10 +551,10 @@ gz30LookbackBars = 45 // 多空共用；45根2分钟K线，连续交易时为90�
 gz1hLookbackBars = 90 // 多空共用；90根2分钟K线，连续交易时为3小时。
 rawEntryLongSignal = barstate.isconfirmed and longSignal
 bsRawEntryLongSignal = ta.barssince(rawEntryLongSignal)
-entryLongSignal = longSignalGz or (long_gz_30m and bsRawEntryLongSignal <= gz30LookbackBars) or (long_gz_1h and bsRawEntryLongSignal <= gz1hLookbackBars)
+entryLongSignal = longSignalGz or (long_gz_30m and bsRawEntryLongSignal <= gz30LookbackBars) // or (long_gz_1h and bsRawEntryLongSignal <= gz1hLookbackBars)
 rawEntryShortSignal = barstate.isconfirmed and shortSignal
 bsRawEntryShortSignal = ta.barssince(rawEntryShortSignal)
-entryShortSignal = shortSignalGz or (short_gz_30m and bsRawEntryShortSignal <= gz30LookbackBars) or (short_gz_1h and bsRawEntryShortSignal <= gz1hLookbackBars)
+entryShortSignal = shortSignalGz or (short_gz_30m and bsRawEntryShortSignal <= gz30LookbackBars) // or (short_gz_1h and bsRawEntryShortSignal <= gz1hLookbackBars)
 
 // 与 barssince 使用同一个有效信号，保存最近一次5分钟信号的形态。
 var string lastLong5mMsg = na
