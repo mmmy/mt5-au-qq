@@ -332,22 +332,24 @@
         </header>
         <div class="strategy-issues-content">
           <p class="form-help strategy-issue-time-zone">浏览器时区 <span id="strategyIssueTimeZone"></span></p>
-          <div class="strategy-issue-option-feedback">
-            <p id="strategyIssueOptionsStatus" class="form-help" role="status"></p>
-            <button id="retryStrategyIssueOptions" class="button button-secondary" type="button" hidden>重试读取价位</button>
-          </div>
           <div id="strategyIssueQueryView">
             <form id="strategyIssueFilters" class="strategy-issue-filters">
-              <label>策略类别
-                <select id="strategyIssueFilterCategory"><option value="">全部类别</option></select>
+              <label>发生时间起
+                <input id="strategyIssueFilterStart" type="datetime-local" step="60">
               </label>
-              <label>水平价
-                <select id="strategyIssueFilterPrice"><option value="">全部水平价</option></select>
+              <label>发生时间止
+                <input id="strategyIssueFilterEnd" type="datetime-local" step="60">
               </label>
-              <label class="strategy-issue-filter-time">发生时间 <input id="strategyIssueFilterTime" type="datetime-local" step="60"></label>
-              <div class="strategy-issue-actions">
-                <button class="button button-secondary" type="submit">查询</button>
-                <button id="newStrategyIssueButton" class="button button-primary" type="button">新增记录</button>
+              <div class="strategy-issue-filter-actions">
+                <div class="strategy-issue-range-shortcuts" role="group" aria-label="快捷时间范围">
+                  <button class="button button-secondary" type="button" data-strategy-issue-days="7">最近 7 天</button>
+                  <button class="button button-secondary" type="button" data-strategy-issue-days="30">最近 30 天</button>
+                  <button id="clearStrategyIssueRange" class="button button-secondary" type="button">全部时间</button>
+                </div>
+                <div class="strategy-issue-actions">
+                  <button class="button button-secondary" type="submit">查询</button>
+                  <button id="newStrategyIssueButton" class="button button-primary" type="button">新增记录</button>
+                </div>
               </div>
             </form>
             <p id="strategyIssueQueryStatus" class="form-help" role="status"></p>
@@ -359,6 +361,7 @@
                     <th scope="col">水平价</th>
                     <th scope="col">发生时间</th>
                     <th scope="col">关联警报</th>
+                    <th scope="col">解决状态</th>
                     <th scope="col">问题说明</th>
                     <th scope="col">操作</th>
                   </tr>
@@ -369,6 +372,10 @@
           </div>
           <form id="strategyIssueForm" class="strategy-issue-form" hidden>
             <fieldset id="strategyIssueFields">
+              <div class="strategy-issue-option-feedback">
+                <p id="strategyIssueOptionsStatus" class="form-help" role="status"></p>
+                <button id="retryStrategyIssueOptions" class="button button-secondary" type="button" hidden>重试读取价位</button>
+              </div>
               <div class="strategy-issue-fields">
                 <label>策略类别（选填）
                   <select id="strategyIssueCategory">
@@ -389,6 +396,12 @@
                 <label>
                   <span>问题发生时间 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>
                   <input id="strategyIssueOccurredAt" type="datetime-local" step="60" required>
+                </label>
+                <label>解决状态
+                  <select id="strategyIssueResolved">
+                    <option value="false">未解决</option>
+                    <option value="true">已解决</option>
+                  </select>
                 </label>
                 <label class="strategy-issue-description">
                   <span>问题说明 <span class="strategy-issue-required" aria-hidden="true">必填</span></span>

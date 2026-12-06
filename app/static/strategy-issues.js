@@ -7,9 +7,8 @@
   const closeButton = document.getElementById("closeStrategyIssuesButton");
   const queryView = document.getElementById("strategyIssueQueryView");
   const filters = document.getElementById("strategyIssueFilters");
-  const filterCategory = document.getElementById("strategyIssueFilterCategory");
-  const filterPrice = document.getElementById("strategyIssueFilterPrice");
-  const filterTime = document.getElementById("strategyIssueFilterTime");
+  const filterStart = document.getElementById("strategyIssueFilterStart");
+  const filterEnd = document.getElementById("strategyIssueFilterEnd");
   const queryStatus = document.getElementById("strategyIssueQueryStatus");
   const table = document.getElementById("strategyIssueTable");
   const rows = document.getElementById("strategyIssueRows");
@@ -20,6 +19,7 @@
   const alertSelect = document.getElementById("strategyIssueAlert");
   const price = document.getElementById("strategyIssuePrice");
   const occurredAt = document.getElementById("strategyIssueOccurredAt");
+  const resolved = document.getElementById("strategyIssueResolved");
   const description = document.getElementById("strategyIssueDescription");
   const queryButton = document.getElementById("showStrategyIssueQueryButton");
   const saveButton = document.getElementById("saveStrategyIssue");
@@ -38,7 +38,6 @@
   });
 
   document.getElementById("strategyIssueTimeZone").textContent = browserTimeZone;
-  filterCategory.append(...[...category.options].slice(1).map(option => option.cloneNode(true)));
 
   function replaceOptions(select, options, placeholder) {
     const previous = select.value;
@@ -72,17 +71,14 @@
       const options = await apiRequest(`${endpoint}/alert-options`);
       if (request !== optionsRequest || !dialog.open) return;
       alertOptions = options;
-      const allPrices = [...new Set(options.flatMap(alert => alert.prices))].sort((a, b) => Number(a) - Number(b));
       const choices = options.map(alert => new Option(
         `#${alert.alert_id} · ${formatDate(alert.create_time)}`, String(alert.alert_id),
       ));
       replaceOptions(alertSelect, choices, "请选择关联警报");
-      replaceOptions(filterPrice, allPrices.map(value => new Option(value, value)), "全部水平价");
       const selectedAlertId = editingIssue ? editingIssue.alert_id : alertId;
       alertSelect.disabled = !options.length;
-      filterPrice.disabled = !allPrices.length;
       selectAlertPrice(selectedAlertId, editingIssue?.price);
-      optionsStatus.textContent = !allPrices.length ? "暂无已保存的警报价位。"
+      optionsStatus.textContent = !options.length ? "暂无已保存的警报价位。"
         : selectedAlertId && !alertSelect.value ? "这条警报没有可选价位，请重新选择关联警报。" : "";
     } catch (error) {
       if (request !== optionsRequest || !dialog.open) return;
@@ -120,6 +116,7 @@
       appendCell(row, issue.price);
       appendCell(row, occurrenceFormatter.format(new Date(issue.occurred_at)));
       appendCell(row, issue.alert_id ? `#${issue.alert_id}` : "—");
+      appendCell(row, issue.resolved ? "已解决" : "未解决", "strategy-issue-state");
       appendCell(row, issue.description, "strategy-issue-note");
       appendCell(row, "").append(issueActions(issue));
       labelTableRow(row, headings);
@@ -137,12 +134,18 @@
     queryStatus.textContent = `${notice}正在读取问题记录……`;
     try {
       const params = new URLSearchParams();
-      if (filterCategory.value) params.set("category", filterCategory.value);
-      if (filterPrice.value) params.set("price", filterPrice.value);
-      if (filterTime.value) {
-        const time = selectedOccurrence(filterTime.value);
-        if (!time) throw new Error("请选择有效的发生时间。");
-        params.set("occurred_at", time);
+      for (const [name, input] of [["occurred_from", filterStart], ["occurred_to", filterEnd]]) {
+        if (!input.value) continue;
+        const time = selectedOccurrence(input.value);
+        if (!time) {
+          input.focus();
+          throw new Error("请选择有效的起止时间。");
+        }
+        params.set(name, time);
+      }
+      if (filterStart.value && filterEnd.value && params.get("occurred_from") > params.get("occurred_to")) {
+        filterEnd.focus();
+        throw new Error("结束时间不能早于开始时间。");
       }
       const issues = await apiRequest(`${endpoint}?${params}`);
       if (request === queryRequest && dialog.open) renderIssues(issues, notice);
@@ -170,6 +173,7 @@
       category.value = issue.category ?? "";
       occurredAt.value = localOccurrence(new Date(issue.occurred_at));
       description.value = issue.description;
+      resolved.value = issue.resolved ? "true" : "false";
     }
     selectAlertPrice(issue?.alert_id, issue?.price);
   }
@@ -182,9 +186,7 @@
     queryStatus.textContent = "";
     alertOptions = [];
     alertSelect.disabled = true;
-    filterPrice.disabled = true;
     replaceOptions(alertSelect, [], "请选择关联警报");
-    replaceOptions(filterPrice, [], "全部水平价");
     resetForm();
     retryOptions.onclick = () => loadOptions(alertId);
     dialog.showModal();
@@ -201,6 +203,14 @@
     const time = new Date(value);
     if (Number.isNaN(time.getTime()) || time.getSeconds() || time.getMilliseconds()) return null;
     return localOccurrence(time) === value.slice(0, 16) ? time.toISOString() : null;
+  }
+
+  function showRecentIssues(days) {
+    const today = isoDate(new Date());
+    const firstDay = shiftISODate(today, 1 - days);
+    filterStart.value = localOccurrence(new Date(`${firstDay}T00:00`));
+    filterEnd.value = `${today}T23:59`;
+    loadIssues();
   }
 
   function setBusy(value) {
@@ -227,7 +237,7 @@
     }
     const payload = {
       category: category.value || null, price: price.value, occurred_at: time, description: note,
-      alert_id: Number(alertSelect.value),
+      alert_id: Number(alertSelect.value), resolved: resolved.value === "true",
     };
     if (!issue) {
       const key = JSON.stringify(payload);
@@ -280,6 +290,13 @@
   dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   dialog.addEventListener("click", event => { if (event.target === dialog && !busy) dialog.close(); });
   filters.addEventListener("submit", event => { event.preventDefault(); loadIssues(); });
+  for (const button of filters.querySelectorAll("[data-strategy-issue-days]")) {
+    button.addEventListener("click", () => showRecentIssues(Number(button.dataset.strategyIssueDays)));
+  }
+  document.getElementById("clearStrategyIssueRange").addEventListener("click", () => {
+    filters.reset();
+    loadIssues();
+  });
   form.addEventListener("submit", saveIssue);
   alertSelect.addEventListener("change", updatePriceChoices);
   newButton.addEventListener("click", () => showForm(true));

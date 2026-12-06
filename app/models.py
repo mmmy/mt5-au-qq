@@ -101,6 +101,7 @@ class StrategyIssueFields(BaseModel):
     occurred_at: AwareDatetime
     description: str = Field(min_length=1, max_length=2000)
     alert_id: int = Field(gt=0, le=9_223_372_036_854_775_807, strict=True)
+    resolved: StrictBool = False
 
 
 class StrategyIssueRequest(StrategyIssueFields):
@@ -114,6 +115,7 @@ class StrategyIssueItem(BaseModel):
     occurred_at: AwareDatetime
     description: str
     alert_id: int | None
+    resolved: bool
     created_at: AwareDatetime
 
 

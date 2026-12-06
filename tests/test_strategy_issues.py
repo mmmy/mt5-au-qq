@@ -57,6 +57,7 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
     assert first.status_code == 201
     saved = first.json()
     assert saved["price"] == "4620.125" and saved["alert_id"] == 11
+    assert saved["resolved"] is False
     assert saved["description"] == body["description"]
     assert datetime.fromisoformat(saved["occurred_at"]) == datetime(2026, 8, 23, 15, 58, tzinfo=timezone.utc)
     assert datetime.fromisoformat(saved["created_at"]).utcoffset() == timezone.utc.utcoffset(None)
@@ -89,7 +90,8 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
     for field in ("alert_id", "price", "occurred_at", "description"):
         missing_field = {key: value for key, value in invalid_data.items() if key != field}
         assert client.post("/api/strategy-issues", json=missing_field).status_code == 422
-    for change in ({"category": "回调"}, {"category": "其他"}, {"alert_id": None}, {"price": 4600}, {"description": "  "},
+    for change in ({"category": "回调"}, {"category": "其他"}, {"alert_id": None}, {"price": 4600},
+                   {"description": "  "}, {"resolved": "true"},
                    {"occurred_at": "2026-08-23T23:58"}):
         assert client.post("/api/strategy-issues", json={**invalid_data, **change}).status_code == 422
 
@@ -108,6 +110,21 @@ def test_strategy_issues_use_saved_prices_and_survive_restart(strategy_issue_api
         unclassified, second.json(), saved,
     ]
     assert client.get("/api/strategy-issues", params={"occurred_at": "2026-08-23T23:59:00+08:00"}).json() == []
+
+    evening = "2026-08-23T23:58:00+08:00"
+    midnight_utc = "2026-08-23T16:00:00Z"
+    assert client.get("/api/strategy-issues", params={"occurred_from": evening, "occurred_to": midnight_utc}).json() == [
+        breakout.json(), unclassified, second.json(), saved,
+    ]
+    assert client.get("/api/strategy-issues", params={"occurred_from": evening, "occurred_to": evening}).json() == [
+        unclassified, second.json(), saved,
+    ]
+    assert client.get("/api/strategy-issues", params={"occurred_from": midnight_utc}).json() == [breakout.json()]
+    assert client.get("/api/strategy-issues", params={"occurred_to": evening}).json() == [
+        unclassified, second.json(), saved,
+    ]
+    reversed_range = client.get("/api/strategy-issues", params={"occurred_from": midnight_utc, "occurred_to": evening})
+    assert reversed_range.status_code == 400
 
 
 def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_api: tuple[TestClient, Path]) -> None:
@@ -129,6 +146,7 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
     # Start from the schema that deployed installations already have.
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("ALTER TABLE strategy_issues DROP COLUMN deleted_at")
+        connection.execute("ALTER TABLE strategy_issues DROP COLUMN resolved")
     upgraded = TradeRepository(database)
     upgraded.initialize()
     client.app.state.trading_service.repository = upgraded
@@ -140,6 +158,7 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
         "alert_id": 12,
         "occurred_at": "2026-08-24T00:01:12+08:00",
         "description": "修改后的说明",
+        "resolved": True,
     }
     assert client.put(record, json=dict(edits, price="4620.125")).status_code == 400
     assert client.put(record, json=dict(edits, description="  ")).status_code == 422
@@ -152,12 +171,16 @@ def test_strategy_issues_can_be_edited_and_deleted_after_upgrade(strategy_issue_
         **saved, **edits, "occurred_at": "2026-08-23T16:01:00Z",
     }
     assert client.put(record, json=edits).json() == edited
+    previous_fields = {key: value for key, value in edits.items() if key != "resolved"}
+    assert client.put(record, json=previous_fields).json() == edited
+    assert client.put(record, json=dict(edits, resolved=False)).json() == {**edited, "resolved": False}
     assert client.get(base, params={"category": original["category"]}).json() == []
 
     response = client.post(base, json=edits)
     assert response.status_code == 201
     other = response.json()
     assert other["id"] != saved["id"]
+    assert other["resolved"] is True
     response = client.delete(record)
     assert response.status_code == 204 and response.content == b""
     assert client.delete(record).status_code == 204

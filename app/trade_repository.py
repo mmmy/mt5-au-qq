@@ -42,9 +42,11 @@ def statistics_date_bounds(first_day: date, last_day: date, time_zone: ZoneInfo)
     return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
 
 
-def strategy_issue_timestamp(value: datetime) -> str:
+def strategy_issue_timestamp(value: datetime, *, end_of_minute: bool = False) -> str:
     try:
-        return value.astimezone(timezone.utc).replace(second=0, microsecond=0).isoformat(timespec="microseconds")
+        utc = value.astimezone(timezone.utc)
+        second, microsecond = (59, 999_999) if end_of_minute else (0, 0)
+        return utc.replace(second=second, microsecond=microsecond).isoformat(timespec="microseconds")
     except (OverflowError, ValueError) as exc:
         raise ValidationError("问题时间超出支持范围") from exc
 
@@ -56,6 +58,7 @@ def strategy_issue_values(issue: StrategyIssueFields) -> dict[str, Any]:
         "occurred_at": strategy_issue_timestamp(issue.occurred_at),
         "description": issue.description,
         "alert_id": issue.alert_id,
+        "resolved": issue.resolved,
     }
 
 
@@ -124,6 +127,7 @@ class TradeRepository:
                     occurred_at TEXT NOT NULL,
                     description TEXT NOT NULL,
                     alert_id INTEGER,
+                    resolved INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     deleted_at TEXT
                 );
@@ -165,6 +169,8 @@ class TradeRepository:
             issue_columns = {row["name"] for row in connection.execute("PRAGMA table_info(strategy_issues)")}
             if "deleted_at" not in issue_columns:
                 connection.execute("ALTER TABLE strategy_issues ADD COLUMN deleted_at TEXT")
+            if "resolved" not in issue_columns:
+                connection.execute("ALTER TABLE strategy_issues ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0")
 
     def insert_fanout(self, *, signal_id: str, source: str, action: str, symbol: str,
                       payload: dict[str, Any], clients: list[tuple[str, str, bool]]) -> bool:
@@ -608,8 +614,9 @@ class TradeRepository:
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 f"""
-                INSERT INTO strategy_issues (request_id, category, price, occurred_at, description, alert_id, created_at)
-                SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :created_at
+                INSERT INTO strategy_issues
+                    (request_id, category, price, occurred_at, description, alert_id, resolved, created_at)
+                SELECT :request_id, :category, :price, :occurred_at, :description, :alert_id, :resolved, :created_at
                 WHERE {STRATEGY_ISSUE_PRICE_EXISTS}
                 ON CONFLICT(request_id) DO NOTHING
                 """,
@@ -621,16 +628,19 @@ class TradeRepository:
         return StrategyIssueItem.model_validate(dict(row)) if row else None
 
     def update_strategy_issue(self, issue_id: int, issue: StrategyIssueFields) -> StrategyIssueItem:
+        values = strategy_issue_values(issue)
+        if "resolved" not in issue.model_fields_set:
+            values["resolved"] = None
         with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 f"""
                 UPDATE strategy_issues
                 SET category = :category, price = :price, occurred_at = :occurred_at,
-                    description = :description, alert_id = :alert_id
+                    description = :description, alert_id = :alert_id, resolved = COALESCE(:resolved, resolved)
                 WHERE id = :issue_id AND deleted_at IS NULL AND {STRATEGY_ISSUE_PRICE_EXISTS}
                 RETURNING *
                 """,
-                {**strategy_issue_values(issue), "issue_id": issue_id},
+                {**values, "issue_id": issue_id},
             ).fetchone()
             if row:
                 return StrategyIssueItem.model_validate(dict(row))
@@ -651,9 +661,19 @@ class TradeRepository:
                 raise StrategyIssueNotFoundError()
 
     def list_strategy_issues(
-        self, *, category: StrategyCategory | None, price: str | None, occurred_at: datetime | None,
+        self,
+        *,
+        category: StrategyCategory | None,
+        price: str | None,
+        occurred_at: datetime | None,
+        occurred_from: datetime | None = None,
+        occurred_to: datetime | None = None,
     ) -> list[StrategyIssueItem]:
         occurred_minute = strategy_issue_timestamp(occurred_at)[:16] if occurred_at else None
+        start = strategy_issue_timestamp(occurred_from) if occurred_from else None
+        end = strategy_issue_timestamp(occurred_to, end_of_minute=True) if occurred_to else None
+        if start is not None and end is not None and start > end:
+            raise ValidationError("结束时间不能早于开始时间。")
         with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
@@ -662,9 +682,11 @@ class TradeRepository:
                   AND (:category IS NULL OR category = :category)
                   AND (:price IS NULL OR price = :price)
                   AND (:occurred_minute IS NULL OR substr(occurred_at, 1, 16) = :occurred_minute)
+                  AND (:start IS NULL OR occurred_at >= :start)
+                  AND (:end IS NULL OR occurred_at <= :end)
                 ORDER BY occurred_at DESC, id DESC
                 """,
-                {"category": category, "price": price, "occurred_minute": occurred_minute},
+                {"category": category, "price": price, "occurred_minute": occurred_minute, "start": start, "end": end},
             ).fetchall()
         return [StrategyIssueItem.model_validate(dict(row)) for row in rows]
 

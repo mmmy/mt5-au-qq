@@ -191,9 +191,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         category: StrategyCategory | None = None,
         price: str | None = Query(default=None, min_length=1, max_length=1000),
         occurred_at: AwareDatetime | None = None,
+        occurred_from: AwareDatetime | None = None,
+        occurred_to: AwareDatetime | None = None,
     ) -> list[StrategyIssueItem]:
         return request.app.state.trading_service.repository.list_strategy_issues(
-            category=category, price=price, occurred_at=occurred_at,
+            category=category, price=price, occurred_at=occurred_at, occurred_from=occurred_from, occurred_to=occurred_to,
         )
 
     @app.post("/api/strategy-issues", response_model=StrategyIssueItem, status_code=status.HTTP_201_CREATED)
