@@ -466,8 +466,9 @@ lastLongGzLow = ta.valuewhen(long_gz_30_1h, math.min(longPatternLow_30m, longPat
 lastShortGzHigh = ta.valuewhen(short_gz_30_1h, math.max(shortPatternHigh_30m, shortPatternHigh_1h), 0)
 
 // 上一根已收盘4小时K线至少2/3实体在当前有效看多价格上方，不要求确认晚于共振。
-longSignalGz = barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and lastLongGzLow < longPrice
-shortSignalGz = barstate.isconfirmed and shortSideOn and shortPrice > 0 and bs_short_gz_30_1h <= 8 * 60 / 2 and priceFilterShort4h_1 <= shortPrice and lastShortGzHigh > shortPrice
+// 临时禁用
+longSignalGz = false and barstate.isconfirmed and longSideOn and longPrice > 0 and bs_long_gz_30_1h <= 8 * 60 / 2 and priceFilterLong4h_1 >= longPrice and lastLongGzLow < longPrice
+shortSignalGz = false and barstate.isconfirmed and shortSideOn and shortPrice > 0 and bs_short_gz_30_1h <= 8 * 60 / 2 and priceFilterShort4h_1 <= shortPrice and lastShortGzHigh > shortPrice
 
 fractalBottomSignal = enableFractal and fractalBottom
 fractalTopSignal = enableFractal and fractalTop
